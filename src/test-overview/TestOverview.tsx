@@ -3,7 +3,7 @@ import { FormattedMessage, useIntl } from 'react-intl';
 
 import { type WebviewApi } from 'vscode-webview';
 
-import { AddNewTest, RunAllTests } from './buttons';
+import { AddNewTest, HelpMenu, RunAllTests } from './buttons';
 import type { Filter } from '../FilterPin';
 import { FilterPanel } from './Filter';
 import { matchFilter, noFilter } from './testUtils';
@@ -142,6 +142,7 @@ export default function TestOverview({
           onRun={onRun}
         />
       )}
+      <HelpMenu />
     </div>
   );
 }
