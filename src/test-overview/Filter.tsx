@@ -37,7 +37,7 @@ function ScopeFilter({
   const intl = useIntl();
   let filteredScope = scopesFromTests(tests ?? []);
   return (
-    <div className="pins">
+    <div id="scopePins" className="pins">
       <div
         style={{
           display: 'flex',
@@ -150,7 +150,7 @@ export function FilterPanel({
       ) : (
         <>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <div>
+            <div id="filter-gui">
               <input
                 type="checkbox"
                 checked={filterGui}
@@ -167,41 +167,49 @@ export function FilterPanel({
             filterScope={filterScope}
             setFilterScope={setFilterScope}
           />
-          <div style={{ marginLeft: 'auto', minWidth: 0 }}>
+          <div id="filterPins" style={{ marginLeft: 'auto', minWidth: 0 }}>
             <FilterPins filters={filters} setFilters={setFilters} />
-            <VscodeTextfield
-              className="search-bar"
-              value={filter}
-              placeholder={intl.formatMessage({
-                id: 'generalTests.searchPlaceholder',
-                defaultMessage: 'Rechercher un test…',
-              })}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  addFilter();
-                }
-              }}
-              onInput={(e) => {
-                const value = (e.target as HTMLInputElement).value;
-                setFilter(value);
-              }}
-            >
-              <span className="codicon codicon-search" slot="content-before" />
-              <span
-                className="codicon codicon-add"
-                slot="content-after"
-                style={{ cursor: 'pointer' }}
-                title={intl.formatMessage({
-                  id: 'generalTests.tooltip.addFilter',
-                  defaultMessage: 'Ajouter ce filtre',
+            {/* The tutorial targets this wrapper rather than the field: the
+                field is zoomed, which throws off the measures the spotlight
+                is drawn from. */}
+            <div style={{ display: 'inline-flex' }}>
+              <VscodeTextfield
+                className="search-bar"
+                value={filter}
+                placeholder={intl.formatMessage({
+                  id: 'generalTests.searchPlaceholder',
+                  defaultMessage: 'Rechercher un test…',
                 })}
-                onClick={(event) => {
-                  event.preventDefault();
-                  addFilter();
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addFilter();
+                  }
                 }}
-              />
-            </VscodeTextfield>
+                onInput={(e) => {
+                  const value = (e.target as HTMLInputElement).value;
+                  setFilter(value);
+                }}
+              >
+                <span
+                  className="codicon codicon-search"
+                  slot="content-before"
+                />
+                <span
+                  className="codicon codicon-add"
+                  slot="content-after"
+                  style={{ cursor: 'pointer' }}
+                  title={intl.formatMessage({
+                    id: 'generalTests.tooltip.addFilter',
+                    defaultMessage: 'Ajouter ce filtre',
+                  })}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    addFilter();
+                  }}
+                />
+              </VscodeTextfield>
+            </div>
           </div>
         </>
       )}
