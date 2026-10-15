@@ -38,9 +38,12 @@ export default function TestOverview({
     matchFilter(test, filters, filterScope, filterGui)
   );
   // The scopes offered are those of the tests left by the other filters.
-  const scopeTests = tests?.filter((test) =>
-    matchFilter(test, filters, [], filterGui)
-  );
+  const scopeTests = tuto
+    ? [sampleTest(intl)]
+    : tests?.filter((test) => matchFilter(test, filters, [], filterGui));
+  // The user's scope selection is set aside during the tutorial, so that the
+  // sample looks the same for everyone.
+  const shownFilterScope = tuto ? [] : filterScope;
 
   const steps = tutoSteps(intl);
   const { controls, on, state, Tour } = useJoyride({
@@ -109,7 +112,7 @@ export default function TestOverview({
       <FilterPanel
         scopeTests={scopeTests}
         setFilterScope={setFilterScope}
-        filterScope={filterScope}
+        filterScope={shownFilterScope}
         filterGui={filterGui}
         setFilterGui={setFilterGui}
         filters={tuto ? samplePins(intl) : filters}
@@ -190,7 +193,7 @@ export default function TestOverview({
           vscode={vscode}
           filtered={tuto ? [sampleTest(intl)] : filteredTests}
           grid={shownGrid}
-          filterScope={filterScope}
+          filterScope={shownFilterScope}
           filters={filters}
           onRun={onRun}
         />
