@@ -27,6 +27,11 @@ export default function TestOverview({
   const [filterScope, setFilterScope] = useState<string[]>([]);
   const [filterGui, setFilterGui] = useState<boolean>(true);
   const [grid, setGrid] = useState<boolean>(true);
+  // The display mode of the tutorial, kept apart from the user's one so that
+  // the tutorial never changes it: once the tutorial is over, the page is back
+  // in the mode it was in before.
+  const [tutoGrid, setTutoGrid] = useState<boolean>(true);
+  const shownGrid = tuto ? tutoGrid : grid;
   const { tests, reload, onRun, runTests, refresh } = useTests(vscode);
 
   const filteredTests = tests?.filter((test) =>
@@ -37,12 +42,21 @@ export default function TestOverview({
     matchFilter(test, filters, [], filterGui)
   );
 
+  const steps = tutoSteps(intl);
   const { controls, on, state, Tour } = useJoyride({
     continuous: true,
-    steps: tutoSteps(intl),
+    steps,
     options: tutoOptions,
     locale: tutoLocale(intl),
   });
+
+  const listIndex = steps.findIndex(({ id }) => id === 'tests_display_list');
+  const listEndIndex = steps.findIndex(({ id }) => id === 'tests_list_open');
+
+  // The list is shown on its own steps only, the cards everywhere else.
+  useEffect(() => {
+    setTutoGrid(!(state.index >= listIndex && state.index <= listEndIndex));
+  }, [state.index, listIndex, listEndIndex]);
 
   useEffect(() => {
     on('tour:end', () => {
@@ -113,7 +127,7 @@ export default function TestOverview({
         >
           <div
             id="displayCard"
-            className={`pp-button ${grid ? 'selected' : ''}`}
+            className={`pp-button ${shownGrid ? 'selected' : ''}`}
             title={intl.formatMessage({
               id: 'generalTests.tooltip.displayCard',
               defaultMessage: 'Afficher les tests sous forme de cartes',
@@ -130,7 +144,7 @@ export default function TestOverview({
           </div>
           <div
             id="displayList"
-            className={`pp-button ${grid ? '' : 'selected'}`}
+            className={`pp-button ${shownGrid ? '' : 'selected'}`}
             title={intl.formatMessage({
               id: 'generalTests.tooltip.displayList',
               defaultMessage: 'Afficher les tests sous forme de liste',
@@ -175,7 +189,7 @@ export default function TestOverview({
         <TestsGrid
           vscode={vscode}
           filtered={tuto ? [sampleTest(intl)] : filteredTests}
-          grid={grid}
+          grid={shownGrid}
           filterScope={filterScope}
           filters={filters}
           onRun={onRun}
