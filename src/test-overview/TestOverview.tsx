@@ -10,7 +10,7 @@ import { matchFilter, noFilter } from './testUtils';
 import { TestsGrid } from './TestsView';
 import { useTests } from './useTests';
 import { Loading } from './widgets';
-import { TutoMenu, tutoOptions } from '../shared/Tutorial';
+import { TutoMenu, tutoLocale, tutoOptions } from '../shared/Tutorial';
 import { useJoyride } from 'react-joyride';
 import { samplePins, tutoChapters, tutoSteps } from './tutorial';
 
@@ -41,6 +41,7 @@ export default function TestOverview({
     continuous: true,
     steps: tutoSteps(intl),
     options: tutoOptions,
+    locale: tutoLocale(intl),
   });
 
   useEffect(() => {
