@@ -35,7 +35,13 @@ export default function TestInputsEditor(props: Props): ReactElement {
         );
       }
 
-      const label = <InputLabel name={inputName} isContext={isContext} />;
+      const label = (
+        <InputLabel
+          kind={testIo.typ.kind}
+          name={inputName}
+          isContext={isContext}
+        />
+      );
 
       const rawValue = testIo.value?.value.value;
       const count =
