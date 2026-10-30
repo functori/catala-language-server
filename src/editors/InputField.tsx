@@ -6,7 +6,7 @@ import ValueEditor, {
   getDefaultValue,
 } from './ValueEditors';
 import { confirm } from '../messaging/confirm';
-import { Identifier } from './Identifier';
+import { Identifier, SplittedIdentifier } from './Identifier';
 import { focusTargetId } from '../shared/focusTarget';
 
 type InputFieldProps = {
@@ -63,7 +63,10 @@ export function InputField({
 
   if (!overriding) {
     return (
-      <div className="context-var-placeholder">
+      <div
+        id={focusTargetId({ kind: 'Input', value: inputName }, testing_scope)}
+        className="context-var-placeholder"
+      >
         <span className="context-var-default-text">
           {intl.formatMessage({ id: 'testEditor.usingComputedDefault' })}
         </span>
@@ -103,9 +106,11 @@ export function InputField({
 export function InputLabel({
   name,
   isContext,
+  kind,
 }: {
   name: string;
   isContext: boolean;
+  kind: string;
 }): ReactElement {
   const intl = useIntl();
   if (!isContext) return <Identifier name={name} />;
@@ -118,7 +123,11 @@ export function InputLabel({
       >
         C
       </span>
-      <Identifier name={name} />
+      {kind === 'TArray' ? (
+        <SplittedIdentifier name={name} />
+      ) : (
+        <Identifier name={name} />
+      )}
     </span>
   );
 }
