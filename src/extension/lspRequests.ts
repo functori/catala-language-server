@@ -2,8 +2,15 @@ import * as vscode from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
 import { logger } from './logger';
 
-import type { Entrypoint, EntrypointsParams } from '../generated/catala_types';
+import type {
+  DependencyGraphs,
+  DependencyKind,
+  Entrypoint,
+  EntrypointsParams,
+} from '../generated/catala_types';
 import {
+  writeDependencyGraphParams,
+  readDependencyGraphs,
   writeEntrypointsParams,
   readEntrypoints,
 } from '../generated/catala_types';
@@ -63,6 +70,23 @@ export function checkTraceAssert(
       return false;
     }
   };
+}
+
+export async function dependencyGraphs(
+  client: LanguageClient,
+  uri: vscode.Uri,
+  kinds?: DependencyKind[],
+  wholeProgram?: boolean
+): Promise<DependencyGraphs | null> {
+  const ret: JSON | null = await client.sendRequest(
+    'catala.dependencyGraph',
+    writeDependencyGraphParams({
+      uri: uri.toString(),
+      kinds,
+      whole_program: wholeProgram,
+    })
+  );
+  return ret === null ? null : readDependencyGraphs(ret);
 }
 
 export type ExceptionsArgs = {
