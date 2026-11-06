@@ -160,7 +160,7 @@
   "generalTests.tooltip.reloading": "Odświeżanie…",
   "generalTests.tooltip.filterScope": "Filtruj testy według zakresu „{scope}”",
   "generalTests.tooltip.addFilter": "Dodaj ten filtr",
-  "generalTests.tooltip.openGui": "Otwórz edytor Catala",
+  "tooltip.openGui": "Otwórz edytor Catala",
   "generalTests.tooltip.openTextEditor": "Otwórz edytor tekstu",
   "generalTests.tooltip.stateSuccess": "Test zaliczony",
   "generalTests.tooltip.stateFailed": "Test niezaliczony",
@@ -169,5 +169,9 @@
   "filterPin.inclusion": "Chcę, aby „{filter}” występowało",
   "filterPin.exclusion": "Nie chcę, aby „{filter}” występowało",
   "filterPin.ignore": "Ignoruj filtr „{filter}”",
-  "filterPin.removeFilter": "Usuń ten filtr"
+  "filterPin.removeFilter": "Usuń ten filtr",
+  "filterPin.kind.and": "I",
+  "filterPin.kind.or": "LUB",
+  "filterPin.kind.andTitle": "Pokaż to, co pasuje do wszystkich filtrów (kliknij, aby przełączyć na LUB)",
+  "filterPin.kind.orTitle": "Pokaż to, co pasuje do co najmniej jednego filtra (kliknij, aby przełączyć na I)"
 }
