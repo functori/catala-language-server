@@ -64,6 +64,7 @@ export function ScopeCallEditor(props: ScopeCallEditorProps): ReactElement {
       hasUnset: containsUnset(value),
       editor: (
         <InputField
+          inputName={name}
           testIo={{ typ: input.typ, value: { value } }}
           isContext={input.is_context}
           path={[...currentPath, { kind: 'StructField', value: name }]}
