@@ -160,7 +160,7 @@
   "generalTests.tooltip.reloading": "Reloading…",
   "generalTests.tooltip.filterScope": "Filter the tests on the \"{scope}\" scope",
   "generalTests.tooltip.addFilter": "Add this filter",
-  "generalTests.tooltip.openGui": "Open the Catala editor",
+  "tooltip.openGui": "Open the Catala editor",
   "generalTests.tooltip.openTextEditor": "Open the text editor",
   "generalTests.tooltip.stateSuccess": "Test passed",
   "generalTests.tooltip.stateFailed": "Test failed",
@@ -169,5 +169,9 @@
   "filterPin.inclusion": "I want \"{filter}\" to appear",
   "filterPin.exclusion": "I do not want \"{filter}\" to appear",
   "filterPin.ignore": "Ignore filter \"{filter}\"",
-  "filterPin.removeFilter": "Remove this filter"
+  "filterPin.removeFilter": "Remove this filter",
+  "filterPin.kind.and": "AND",
+  "filterPin.kind.or": "OR",
+  "filterPin.kind.andTitle": "Show what matches all the filters (click to switch to OR)",
+  "filterPin.kind.orTitle": "Show what matches at least one filter (click to switch to AND)"
 }
