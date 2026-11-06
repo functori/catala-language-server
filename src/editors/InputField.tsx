@@ -7,8 +7,11 @@ import ValueEditor, {
 } from './ValueEditors';
 import { confirm } from '../messaging/confirm';
 import { Identifier } from './Identifier';
+import { focusTargetId } from '../shared/focusTarget';
 
 type InputFieldProps = {
+  testing_scope?: string;
+  inputName: string;
   testIo: TestIo;
   isContext: boolean;
   /** A test's input, or an input of a call in it. */
@@ -19,6 +22,8 @@ type InputFieldProps = {
 };
 
 export function InputField({
+  testing_scope,
+  inputName,
   testIo,
   isContext,
   path,
@@ -74,6 +79,7 @@ export function InputField({
   return (
     <div className={isContext ? 'context-var-editor' : undefined}>
       <ValueEditor
+        id={focusTargetId({ kind: 'Input', value: inputName }, testing_scope)}
         testIO={testIo}
         onValueChange={onTestInputChange}
         editable={!readOnly}
