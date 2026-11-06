@@ -750,6 +750,97 @@ let print_catala_value_opt ((_, l) as lang) ppf (t_in : O.test_io) =
     Format.pp_print_string ppf l.builtins.functions.impossible
   | Some { value; _ }, typ -> print_catala_value ~typ:(Some typ) lang ppf value
 
+let string_of_runtime_value ~lang (v : O.runtime_value) : string =
+  let keywords = lang.keywords in
+  match v.O.value with
+  | O.Bool b -> if b then keywords.true_ else keywords.false_
+  | O.Integer i -> string_of_int i
+  | O.Decimal f -> (
+    let s = Printf.sprintf "%.12f" f in
+    match String.split_on_char '.' s with
+    | [int_part; frac_part] ->
+      let rec significant_len n =
+        if n > 0 && frac_part.[n - 1] = '0' then significant_len (n - 1) else n
+      in
+      let frac_part =
+        match significant_len (String.length frac_part) with
+        | 0 -> "0"
+        | n -> String.sub frac_part 0 n
+      in
+      String.concat lang.specific_delimiters.decimal_separator
+        [int_part; frac_part]
+    | _ -> (* nan / infinity *) s)
+  | O.Money m -> (
+    let { decimal_separator; money_unit; money_unit_position; money_delim } =
+      lang.specific_delimiters
+    in
+    let major = Format.sprintf "%d" (abs m / 100) in
+    let minor = abs m mod 100 in
+    let len = String.length major in
+    let nb_groups = (len + 2) / 3 in
+    let first_len = len - (3 * (nb_groups - 1)) in
+    let int_part =
+      List.init nb_groups (fun i ->
+          if i = 0 then String.sub major 0 first_len
+          else String.sub major (first_len + (3 * (i - 1))) 3)
+      |> String.concat money_delim
+    in
+    let amount = Printf.sprintf "%s%s%02d" int_part decimal_separator minor in
+    let sign = if m < 0 then "-" else "" in
+    match money_unit_position with
+    | `Left -> String.concat "" [sign; money_unit; amount]
+    | `Right -> String.concat "" [sign; amount; " "; money_unit])
+  | O.Date { year; month; day } ->
+    Printf.sprintf "|%04d-%02d-%02d|" year month day
+  | O.Duration { years; months; days } ->
+    Printf.sprintf "%d %s + %d %s + %d %s" years keywords.year months
+      keywords.month days keywords.day
+  | O.Enum ({ enum_name; _ }, (ctor, _)) when enum_name = option_enum_name ->
+    if ctor = "Absent" then lang.builtins.optionals.absent
+    else lang.builtins.optionals.present
+  | O.Enum (_, (ctor, _)) -> ctor
+  | _ -> ""
+
+let rec translate_runtime_value (v : Trace_assertion.value) : O.runtime_value =
+  let open Catala_runtime in
+  let raw : O.runtime_value_raw =
+    match v with
+    | Value.V (Bool, b) -> O.Bool b
+    | V (Integer, i) -> O.Integer (integer_to_int i)
+    | V (Money, m) -> O.Money (integer_to_int (money_to_cents m))
+    | V (Decimal, d) -> O.Decimal (decimal_to_float d)
+    | V (Date, d) ->
+      let year, month, day = date_to_years_months_days d in
+      O.Date { year; month; day }
+    | V (Duration, d) ->
+      let years, months, days = duration_to_years_months_days d in
+      O.Duration { years; months; days }
+    | V (Enum { name; constr }, x) ->
+      let _, ctor, payload = constr x in
+      let payload =
+        match payload with
+        | None | Some (V (Unit, ())) -> None
+        | Some p -> Some (translate_runtime_value p)
+      in
+      O.Enum
+        ( { O.enum_name = name; constructors = [ctor, None]; ctor_attrs = [] },
+          (ctor, payload) )
+    | V (Struct { name; fields }, x) ->
+      let fields = fields x in
+      O.Struct
+        ( {
+            O.struct_name = name;
+            fields = List.map (fun (f, _) -> f, O.TUnset) fields;
+          },
+          List.map (fun (f, v) -> f, translate_runtime_value v) fields )
+    | V (Array f, a) ->
+      O.Array (Array.map (fun x -> translate_runtime_value (f x)) a)
+    | V (Tuple f, x) ->
+      O.Array (Array.of_list (List.map translate_runtime_value (f x)))
+    | V ((Unit | Position | External _ | Function | Polymorphic), _) -> O.Unset
+  in
+  { O.value = raw; attrs = [] }
+
 let write_catala_test ppf t ((_code, l) as lang) =
   let open Format in
   let open O in
@@ -764,6 +855,16 @@ let write_catala_test ppf t ((_code, l) as lang) =
   fprintf ppf "#[testcase.test_description = %s]@\n"
     (String.quote t.description);
   fprintf ppf "#[testcase.test_title = %s]@\n" (String.quote t.title);
+  List.iter
+    (fun (var, value) ->
+      let payload =
+        match value with
+        | None -> var
+        | Some v ->
+          Printf.sprintf "(%s,%s)" var (string_of_runtime_value ~lang:l v)
+      in
+      fprintf ppf "#[trace.assert = %s]@\n" payload)
+    t.variables;
   fprintf ppf "@[<v 2>%s %s %s:@," l.keywords.declaration l.keywords.scope
     t.testing_scope;
   fprintf ppf "%s %s %s %s.%s@," l.keywords.output sscope_var l.keywords.scope
