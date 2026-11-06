@@ -203,8 +203,12 @@ export async function runRebuiltTest(
       test: { test_outputs },
       assert_failures,
       diffs,
+      failed_trace_assert,
     } = readTestRun(JSON.parse(output));
-    return { kind: 'Ok', value: { test_outputs, assert_failures, diffs } };
+    return {
+      kind: 'Ok',
+      value: { test_outputs, assert_failures, diffs, failed_trace_assert },
+    };
   } catch (error) {
     return runFailed(String(error));
   }
@@ -335,6 +339,7 @@ export async function runTestScope(
       test: { test_outputs },
       assert_failures,
       diffs,
+      failed_trace_assert,
     } = readTestRun(parsed);
     return {
       kind: 'Ok',
@@ -343,6 +348,7 @@ export async function runTestScope(
         test_outputs,
         assert_failures,
         diffs,
+        failed_trace_assert,
       },
     };
   } catch (error) {
