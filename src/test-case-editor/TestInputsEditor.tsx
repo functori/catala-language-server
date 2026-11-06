@@ -10,6 +10,7 @@ import { containsUnset } from '../editors/unsetValidation';
 import { InputField, InputLabel } from '../editors/InputField';
 
 type Props = {
+  testing_scope?: string;
   test_inputs: TestInputs;
   tested_scope: ScopeDef;
   onTestInputsChange(newValue: TestInputs): void;
@@ -54,6 +55,8 @@ export default function TestInputsEditor(props: Props): ReactElement {
           containsUnset(testIo.value.value),
         editor: (
           <InputField
+            testing_scope={props.testing_scope}
+            inputName={inputName}
             testIo={testIo}
             path={[{ kind: 'StructField', value: inputName }]}
             isContext={isContext}
