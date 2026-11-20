@@ -280,6 +280,12 @@ export default function TraceNode({
     te.value.value === true
       ? asCodeLocation(te.element.cons_pos)
       : undefined;
+  const conditionsCount = [
+    containerValue !== undefined,
+    snippetPos !== undefined,
+    dependencies.length > 0,
+    consPos !== undefined,
+  ].filter(Boolean).length;
   return (
     <li style={liStyle}>
       <div
@@ -320,12 +326,9 @@ export default function TraceNode({
               ? (): void => setShowValue((v) => !v)
               : undefined
           }
-        />
-        {(containerValue !== undefined ||
-          snippetPos !== undefined ||
-          dependencies.length > 0 ||
-          consPos) && (
-          <span style={pillsStyle}>
+        />{' '}
+        <span style={pillsStyle}>
+          {conditionsCount > 1 && (
             <PillsToggle
               open={showPills}
               onToggle={() => {
@@ -339,8 +342,10 @@ export default function TraceNode({
                 setShowPills(!showPills);
               }}
             />
-            {/* Kept in the page when folded, for the tutorial to find them. */}
-            <span style={showPills ? pillListStyle : hiddenStyle}>
+          )}
+          {/* Kept in the page when folded, for the tutorial to find them. */}
+          {(conditionsCount == 1 || showPills) && (
+            <span style={pillListStyle}>
               {containerValue !== undefined && (
                 <Pill
                   labelId="trace.value"
@@ -370,8 +375,8 @@ export default function TraceNode({
                 />
               )}
             </span>
-          </span>
-        )}
+          )}
+        </span>
       </div>
       {showValue && containerValue !== undefined && (
         <div style={openContentStyle}>
@@ -721,10 +726,6 @@ const pillsStyle: CSSProperties = {
 const pillListStyle: CSSProperties = {
   display: 'inline-flex',
   gap: 4,
-};
-
-const hiddenStyle: CSSProperties = {
-  display: 'none',
 };
 
 // A small framed button, so that it reads as one, darkened on hover.
