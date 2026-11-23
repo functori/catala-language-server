@@ -17,8 +17,10 @@ import type {
   DependencyFrame,
   Described,
   ScopeVarRole,
+  Tone,
   TraceElement,
   TraceKind,
+  TraceValue,
 } from './traceUtils';
 import {
   dependencyValues,
@@ -27,7 +29,6 @@ import {
   elementCodeSpan,
   formatTraceValue,
   groupByRole,
-  toneColor,
   inlineTraceValue,
   stepPath,
   nodeMatchState,
@@ -37,6 +38,7 @@ import {
   scopeVarRole,
   subtreeHasMismatch,
   subtreeMatches,
+  toneColor,
 } from './traceUtils';
 import {
   CwdContext,
@@ -50,6 +52,46 @@ import {
 import { FormattedMessage, useIntl } from 'react-intl';
 import type { Filter } from '../FilterPin';
 import { HighlightText } from '../shared/Highlight';
+
+// The style of a value shown in a row, after its kind. A style cannot reach
+// the ::before and ::after of the value: it sets the variables that the
+// .trace-value class of the CSS shows in them.
+function traceValueStyle(value: TraceValue, locale: string): CSSProperties {
+  switch (value.kind) {
+    case 'absent':
+      return { fontWeight: 'bold' };
+    case 'bool':
+      return {
+        fontWeight: 'bold',
+        color: value.value
+          ? 'var(--vscode-testing-iconPassed, var(--vscode-charts-green))'
+          : 'var(--vscode-errorForeground, var(--vscode-charts-red))',
+      };
+    case 'integer':
+      return { fontWeight: 'bold' };
+    case 'decimal':
+      return { fontWeight: 'bold' };
+    case 'money':
+      switch (locale) {
+        case 'fr':
+          return { fontWeight: 'bold', '--after': "' €'" } as CSSProperties;
+        case 'pl':
+          return { fontWeight: 'bold', '--after': "' zł'" } as CSSProperties;
+        default:
+          return { fontWeight: 'bold', '--before': "'$'" } as CSSProperties;
+      }
+    case 'date':
+      return { fontWeight: 'bold' };
+    case 'duration':
+      return { fontWeight: 'bold' };
+    case 'enum':
+      return { fontWeight: 'bold' };
+    case 'struct':
+      return { fontWeight: 'bold' };
+    case 'array':
+      return { fontWeight: 'bold' };
+  }
+}
 
 function relatedLocations(kind: TraceKind): CodeLocation[] {
   const rp = kind.related_pos;
@@ -649,10 +691,15 @@ function ValueView({
     return (
       <span style={valueStyle}>
         ={' '}
-        <HighlightText
-          filters={filters}
-          text={intl.formatMessage({ id: 'trace.absent' })}
-        />
+        <span
+          className="trace-value"
+          style={traceValueStyle(te.value, intl.locale)}
+        >
+          <HighlightText
+            filters={filters}
+            text={intl.formatMessage({ id: 'trace.absent' })}
+          />
+        </span>
       </span>
     );
   }
@@ -679,9 +726,17 @@ function ValueView({
     );
   }
   return (
-    <span style={valueStyle}>
-      = <HighlightText filters={filters} text={fv} />
-    </span>
+    <>
+      <span style={valueStyle}>
+        <FormattedMessage id="trace.equalTo" />
+      </span>
+      <span
+        className="trace-value"
+        style={traceValueStyle(te.value, intl.locale)}
+      >
+        <HighlightText filters={filters} text={fv} />
+      </span>
+    </>
   );
 }
 
