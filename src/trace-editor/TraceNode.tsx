@@ -311,7 +311,16 @@ export default function TraceNode({
             <HighlightText filters={filters} text={described.detail} />
           </span>
         )}
-        <ValueView te={te} described={described} filters={filters} />
+        <ValueView
+          te={te}
+          described={described}
+          filters={filters}
+          onOpenValue={
+            containerValue !== undefined
+              ? (): void => setShowValue((v) => !v)
+              : undefined
+          }
+        />
         {(containerValue !== undefined ||
           snippetPos !== undefined ||
           dependencies.length > 0 ||
@@ -603,10 +612,12 @@ function ValueView({
   te,
   described,
   filters,
+  onOpenValue,
 }: {
   te: TraceElement;
   described: Described;
   filters: Filter[];
+  onOpenValue?: () => void;
 }): ReactElement | null {
   const intl = useIntl();
   if (te.element.kind === 'exception') {
@@ -642,7 +653,25 @@ function ValueView({
   }
   const fv = inlineTraceValue(te.value, intl);
   if (fv === undefined) {
-    return null;
+    if (te.value.kind !== 'enum') {
+      return null;
+    }
+    return (
+      <span style={valueStyle}>
+        ={' '}
+        <span
+          style={onOpenValue !== undefined ? enumCtorStyle : undefined}
+          title={intl.formatMessage({ id: 'trace.value' })}
+          onClick={(e) => {
+            if (onOpenValue === undefined) return;
+            e.stopPropagation();
+            onOpenValue();
+          }}
+        >
+          <HighlightText filters={filters} text={te.value.ctor} />
+        </span>
+      </span>
+    );
   }
   return (
     <span style={valueStyle}>
@@ -676,6 +705,11 @@ const rowStyle: CSSProperties = {
 
 const openContentStyle: CSSProperties = {
   paddingLeft: 8,
+};
+
+const enumCtorStyle: CSSProperties = {
+  cursor: 'pointer',
+  textDecoration: 'underline dotted',
 };
 
 const pillsStyle: CSSProperties = {
