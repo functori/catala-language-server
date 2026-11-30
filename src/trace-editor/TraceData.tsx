@@ -7,7 +7,7 @@ import {
   useState,
 } from 'react';
 import type { IntlShape } from 'react-intl';
-import { FormattedMessage } from 'react-intl';
+import { FormattedMessage, useIntl } from 'react-intl';
 import { VscodeButton } from '@vscode-elements/react-elements';
 import type { TestIo } from '../generated/catala_types';
 import type { ExpandCommand } from './traceContexts';
@@ -16,6 +16,9 @@ import {
   type TraceTest,
   type TraceValue,
   type TraceVariable,
+  type ScopeVarRole,
+  groupByRole,
+  roleColor,
   traceVariablesForTest,
   formatTraceValue,
   traceValueFromRuntime,
@@ -47,6 +50,7 @@ type DataNode = {
   value?: string;
   children?: DataNode[];
   missing?: boolean;
+  role?: ScopeVarRole;
 };
 
 function isFoldable(node: DataNode): boolean {
@@ -54,7 +58,13 @@ function isFoldable(node: DataNode): boolean {
 }
 
 function leavesFirst(nodes: DataNode[]): DataNode[] {
-  return [...nodes.filter((n) => !isFoldable(n)), ...nodes.filter(isFoldable)];
+  const ordered = groupByRole(nodes, (n) => n.role ?? 'internal').flatMap(
+    ({ members }) => members
+  );
+  return [
+    ...ordered.filter((n) => !isFoldable(n)),
+    ...ordered.filter(isFoldable),
+  ];
 }
 
 function pathSegments(name: string): string[] {
@@ -139,7 +149,7 @@ function nodesFromTrace(
         variable.value,
         intl
       );
-      return [node];
+      return [{ ...node, role: variable.role }];
     })
   );
 }
@@ -311,8 +321,11 @@ export function DataPanel({
   );
 
   const inputNodes = leavesFirst(
-    [...test.test_inputs.entries()].map(([name, io]) =>
-      buildNode(name, name, undefined, ioValue(io), intl, true)
+    [...test.test_inputs.entries()].map(
+      ([name, io]): DataNode => ({
+        ...buildNode(name, name, undefined, ioValue(io), intl, true),
+        role: 'input',
+      })
     )
   );
 
@@ -358,8 +371,11 @@ export function DataPanel({
   internalNodes = sortTree(internalNodes);
 
   const outputNodes = leavesFirst(
-    [...test.test_outputs.entries()].map(([name, io]) =>
-      buildNode(name, name, ioValue(io), trOutputs[name], intl)
+    [...test.test_outputs.entries()].map(
+      ([name, io]): DataNode => ({
+        ...buildNode(name, name, ioValue(io), trOutputs[name], intl),
+        role: 'output',
+      })
     )
   );
 
@@ -497,6 +513,31 @@ function Section({
   );
 }
 
+const roleLabel: Record<ScopeVarRole, string> = {
+  input: 'trace.role.input',
+  context: 'trace.role.context',
+  internal: 'trace.role.internal',
+  output: 'trace.role.output',
+};
+
+function TypeIcon({ node }: { node: DataNode }): ReactElement {
+  const intl = useIntl();
+  const role =
+    node.role !== undefined
+      ? intl.formatMessage({ id: roleLabel[node.role] })
+      : undefined;
+  const title = [node.kind, role].filter((s) => s !== undefined).join(' · ');
+  const color = node.role !== undefined ? roleColor(node.role) : undefined;
+  return (
+    <span
+      style={color !== undefined ? { ...typeIconStyle, color } : typeIconStyle}
+      title={title}
+    >
+      {typeIcon(node.kind)}
+    </span>
+  );
+}
+
 function Breadcrumb({
   crumbs,
   addFilter,
@@ -504,29 +545,57 @@ function Breadcrumb({
   crumbs: string[];
   addFilter: AddFilter;
 }): ReactElement {
+  const [full, setFull] = useState(false);
   const last = crumbs.length - 1;
+  const boldIdx = crumbs.reduce(
+    (acc, crumb, i) => (crumb.startsWith('[') ? acc : i),
+    -1
+  );
+  const crumb = (text: string, i: number, first: boolean): ReactElement => (
+    <span key={i}>
+      {!first && !text.startsWith('[') && (
+        <span style={crumbSeparatorStyle}>/</span>
+      )}
+      <span
+        style={{
+          ...(i === last ? crumbLastStyle : crumbStyle),
+          cursor: 'pointer',
+        }}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          addFilter(text);
+        }}
+      >
+        {text}
+      </span>
+    </span>
+  );
+  if (boldIdx <= 0) {
+    return <>{crumbs.map((text, i) => crumb(text, i, i === 0))}</>;
+  }
   return (
     <>
-      {crumbs.map((crumb, i) => (
-        <span key={i}>
-          {i > 0 && !crumb.startsWith('[') && (
-            <span style={crumbSeparatorStyle}>/</span>
-          )}
-          <span
-            style={{
-              ...(i === last ? crumbLastStyle : crumbStyle),
-              cursor: 'pointer',
-            }}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              addFilter(crumb);
-            }}
-          >
-            {crumb}
-          </span>
-        </span>
-      ))}
+      <span
+        style={{
+          ...crumbStyle,
+          cursor: 'pointer',
+          marginRight: full ? '0.4em' : undefined,
+        }}
+        title={crumbs.join(' / ')}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setFull((f) => !f);
+        }}
+      >
+        {full ? '‹' : '…'}
+      </span>
+      {crumbs
+        .slice(full ? 0 : boldIdx)
+        .map((text, i, shown) =>
+          crumb(text, crumbs.length - shown.length + i, full && i === 0)
+        )}
     </>
   );
 }
@@ -580,9 +649,7 @@ function NodeRow({
                 style={chevronStyle}
                 className={`codicon codicon-chevron-${open ? 'down' : 'right'}`}
               />
-              <span style={typeIconStyle} title={node.kind}>
-                {typeIcon(node.kind)}
-              </span>
+              <TypeIcon node={node} />
               <span>
                 <Breadcrumb crumbs={selfCrumbs} addFilter={addFilter} />
               </span>
@@ -622,9 +689,7 @@ function NodeRow({
       <td style={nameTdStyle}>
         <span style={nameCellStyle}>
           <span style={chevronStyle} />
-          <span style={typeIconStyle} title={node.kind}>
-            {typeIcon(node.kind)}
-          </span>
+          <TypeIcon node={node} />
           <span
             style={{ cursor: 'pointer' }}
             onClick={(e) => {
