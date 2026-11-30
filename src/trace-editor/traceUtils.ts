@@ -506,8 +506,8 @@ function indexDuplicateSteps(variables: TraceVariable[]): TraceVariable[] {
     if (v.kind !== 'step') return v;
     const step = { ...v, variables: indexDuplicateSteps(v.variables) };
     if ((counts.get(v.name) ?? 0) > 1) {
-      const i = seen.get(v.name) ?? 0;
-      seen.set(v.name, i + 1);
+      const i = (seen.get(v.name) ?? 0) + 1;
+      seen.set(v.name, i);
       return { ...step, index: i };
     }
     return step;
