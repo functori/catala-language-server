@@ -861,6 +861,14 @@
   table-layout: fixed;
 }
 
+.variable-catalog-col-role {
+  width: 5.5em;
+}
+
+.variable-catalog-role {
+  font-size: 0.85em;
+}
+
 .variable-catalog-col-chevron {
   width: 1.5em;
 }

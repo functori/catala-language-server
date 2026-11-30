@@ -19,7 +19,6 @@ import type {
   ScopeVarRole,
   TraceElement,
   TraceKind,
-  Tone,
 } from './traceUtils';
 import {
   dependencyValues,
@@ -27,10 +26,14 @@ import {
   filterMatches,
   elementCodeSpan,
   formatTraceValue,
+  groupByRole,
+  toneColor,
   inlineTraceValue,
   stepPath,
   nodeMatchState,
   posText,
+  roleColor,
+  scopeVarGroupLabel,
   scopeVarRole,
   subtreeHasMismatch,
   subtreeMatches,
@@ -47,27 +50,6 @@ import {
 import { FormattedMessage, useIntl } from 'react-intl';
 import type { Filter } from '../FilterPin';
 import { HighlightText } from '../shared/Highlight';
-
-function toneColor(tone: Tone): string | undefined {
-  switch (tone) {
-    case 'scope':
-      return 'var(--vscode-symbolIcon-functionForeground, var(--vscode-terminal-ansiCyan))';
-    case 'branch':
-      return 'var(--vscode-symbolIcon-keywordForeground, var(--vscode-terminal-ansiBlue))';
-    case 'input':
-      return 'var(--vscode-charts-yellow)';
-    case 'context':
-      return 'var(--vscode-terminal-ansiCyan)';
-    case 'output':
-      return 'var(--vscode-charts-orange)';
-    case 'local':
-      return 'var(--vscode-descriptionForeground)';
-    case 'error':
-      return 'var(--vscode-errorForeground)';
-    default:
-      return undefined;
-  }
-}
 
 function relatedLocations(kind: TraceKind): CodeLocation[] {
   const rp = kind.related_pos;
@@ -493,14 +475,6 @@ export default function TraceNode({
   );
 }
 
-// The order in which the scope variables of a scope call are shown.
-const scopeVarOrder: ScopeVarRole[] = [
-  'input',
-  'context',
-  'internal',
-  'output',
-];
-
 type ChildEntry =
   | { kind: 'node'; te: TraceElement; index: number }
   | { kind: 'group'; role: ScopeVarRole; members: [TraceElement, number][] };
@@ -516,7 +490,7 @@ function childEntries(
   if (te.element.kind !== 'scope_call') {
     return children.map((c, index) => ({ kind: 'node', te: c, index }));
   }
-  const byRole = new Map<ScopeVarRole, [TraceElement, number][]>();
+  const scopeVars: [TraceElement, number][] = [];
   const entries: ChildEntry[] = [];
   let groupsAt: number | undefined;
   children.forEach((c, index) => {
@@ -525,24 +499,15 @@ function childEntries(
       return;
     }
     groupsAt ??= entries.length;
-    const role = scopeVarRole(c.element);
-    byRole.set(role, [...(byRole.get(role) ?? []), [c, index]]);
+    scopeVars.push([c, index]);
   });
   if (groupsAt === undefined) return entries;
-  const groups = scopeVarOrder.flatMap((role): ChildEntry[] => {
-    const members = byRole.get(role);
-    return members ? [{ kind: 'group', role, members }] : [];
-  });
+  const groups = groupByRole(scopeVars, ([c]) => scopeVarRole(c.element)).map(
+    ({ role, members }): ChildEntry => ({ kind: 'group', role, members })
+  );
   entries.splice(groupsAt, 0, ...groups);
   return entries;
 }
-
-const scopeVarGroupLabel: Record<ScopeVarRole, string> = {
-  input: 'trace.group.inputs',
-  context: 'trace.group.context',
-  internal: 'trace.group.internals',
-  output: 'trace.group.outputs',
-};
 
 // The scope variables of one role under a scope call: the results show as
 // soon as the scope call is opened, the other groups are folded.
@@ -607,7 +572,7 @@ function ScopeVarGroup({
   if (shown.length === 0) {
     return null;
   }
-  const color = toneColor(role === 'internal' ? 'plain' : role);
+  const color = roleColor(role);
   return (
     <li style={liStyle}>
       <div
