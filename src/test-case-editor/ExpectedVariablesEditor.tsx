@@ -1,4 +1,10 @@
-import { Fragment, type ReactElement, type Ref, useState } from 'react';
+import {
+  Fragment,
+  type MouseEvent,
+  type ReactElement,
+  type Ref,
+  useState,
+} from 'react';
 import type { IntlShape } from 'react-intl';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { VscodeButton, VscodeTextfield } from '@vscode-elements/react-elements';
@@ -607,34 +613,62 @@ function toDisplayCrumbs(crumbs: string[]): { text: string; index: boolean }[] {
   return out;
 }
 
+const crumbSeparator = (
+  <span
+    style={{
+      color: 'var(--vscode-descriptionForeground)',
+      margin: '0 0.4em',
+    }}
+  >
+    /
+  </span>
+);
+
 function Breadcrumb({ crumbs }: { crumbs: string[] }): ReactElement {
+  const [full, setFull] = useState(false);
   const display = toDisplayCrumbs(crumbs);
   const boldIdx = display.reduce((acc, c, i) => (c.index ? acc : i), -1);
+  const toggle = (e: MouseEvent): void => {
+    e.stopPropagation();
+    setFull((f) => !f);
+  };
+  const crumb = (
+    c: { text: string; index: boolean },
+    i: number
+  ): ReactElement => (
+    <span key={i}>
+      {i > 0 && crumbSeparator}
+      <span
+        style={
+          i === boldIdx
+            ? { fontWeight: 600 }
+            : { color: 'var(--vscode-descriptionForeground)' }
+        }
+      >
+        {c.text}
+      </span>
+    </span>
+  );
+  if (boldIdx <= 0) {
+    return <>{display.map(crumb)}</>;
+  }
+  const tail = display.slice(boldIdx).map((c, i) => crumb(c, boldIdx + i));
   return (
     <>
-      {display.map((c, i) => (
-        <span key={i}>
-          {i > 0 && (
-            <span
-              style={{
-                color: 'var(--vscode-descriptionForeground)',
-                margin: '0 0.4em',
-              }}
-            >
-              /
-            </span>
-          )}
-          <span
-            style={
-              i === boldIdx
-                ? { fontWeight: 600 }
-                : { color: 'var(--vscode-descriptionForeground)' }
-            }
-          >
-            {c.text}
+      <span
+        style={{ cursor: 'pointer' }}
+        title={display.map((c) => c.text).join(' / ')}
+        onClick={toggle}
+      >
+        {full ? (
+          display.slice(0, boldIdx).map(crumb)
+        ) : (
+          <span style={{ color: 'var(--vscode-descriptionForeground)' }}>
+            …
           </span>
-        </span>
-      ))}
+        )}
+      </span>
+      {tail}
     </>
   );
 }
