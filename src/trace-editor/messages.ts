@@ -9,6 +9,7 @@ export type TraceUpMessage =
   | { kind: 'run'; scope: string }
   | { kind: 'loadFile'; path: string }
   | { kind: 'openInTestEditor' }
+  | { kind: 'openSettings' }
   | { kind: 'openLocation'; files: string[]; start: TracePos; end: TracePos }
   | {
       kind: 'requestExtract';
