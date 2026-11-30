@@ -366,6 +366,12 @@ export default function TraceEditor({ vscode }: Props): ReactElement {
             >
               <FormattedMessage id="generalTests.help" />
             </VscodeButton>
+            <VscodeButton
+              icon="settings-gear"
+              secondary
+              title={intl.formatMessage({ id: 'trace.openSettings' })}
+              onClick={() => post(vscode, { kind: 'openSettings' })}
+            />
           </div>
 
           {!scopePreset && scopes.size !== 1 && (

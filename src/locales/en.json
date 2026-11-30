@@ -309,6 +309,7 @@
   "trace.group.context": "Context",
   "trace.group.internals": "Internals",
   "trace.group.outputs": "Results",
+  "trace.openSettings": "Open Catala settings",
   "trace.role.input": "input",
   "trace.role.context": "context",
   "trace.role.internal": "internal",
