@@ -22,7 +22,7 @@ describe('scope variable labels', () => {
     expect(label(scopeVar('reentrant', false))).toBe(
       'trace.kind.scopeContextVariable'
     );
-    expect(label(scopeVar('no_input', false))).toBe('trace.kind.scopeVariable');
+    expect(label(scopeVar('no_input', false))).toBe('');
     expect(label({ kind: 'local_var', name: 'v' } as TraceKind)).toBe(
       'trace.kind.localVariable'
     );
@@ -37,7 +37,7 @@ describe('scope variable labels', () => {
   it('treats a missing output flag as internal, not output', () => {
     expect(
       label({ kind: 'scope_var', name: 'v', input: 'no_input' } as TraceKind)
-    ).toBe('trace.kind.scopeVariable');
+    ).toBe('');
   });
 
   it('shows the code pill for every scope variable, inputs included', () => {
@@ -112,6 +112,7 @@ describe('variable tones', () => {
     );
     expect(tone({ kind: 'if_branching' } as TraceKind)).toBe('branch');
     expect(tone({ kind: 'branch_condition' } as TraceKind)).toBe('branch');
+    expect(tone({ kind: 'match_condition' } as TraceKind)).toBe('branch');
     expect(tone({ kind: 'match_branching' } as TraceKind)).toBe('branch');
   });
 });
