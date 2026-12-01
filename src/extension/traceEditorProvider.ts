@@ -317,7 +317,10 @@ export class TraceEditorProvider implements vscode.CustomTextEditorProvider {
           );
           break;
         case 'openSettings':
-          await vscode.commands.executeCommand('catala.openSettings');
+          await vscode.commands.executeCommand(
+            'catala.openSettings',
+            'trace view'
+          );
           break;
         case 'openLocation': {
           const range = new vscode.Range(

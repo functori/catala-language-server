@@ -309,7 +309,7 @@
   "trace.group.context": "Kontekst",
   "trace.group.internals": "Wewnętrzne",
   "trace.group.outputs": "Wyniki",
-  "trace.openSettings": "Otwórz ustawienia Catala",
+  "trace.openSettings": "Otwórz ustawienia widoku śladu",
   "trace.role.input": "wejście",
   "trace.role.context": "kontekst",
   "trace.role.internal": "wewnętrzna",
