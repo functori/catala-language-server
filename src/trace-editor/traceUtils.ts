@@ -1109,7 +1109,7 @@ export function describeNode(te: TraceElement, intl: IntlShape): Described {
   if (call === undefined) return described;
   return {
     ...described,
-    label: intl.formatMessage({ id: 'trace.kind.subScopeCall' }),
+    label: undefined,
     tone: 'scope',
   };
 }

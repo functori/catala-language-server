@@ -303,7 +303,6 @@
   "trace.equalTo": "égal à",
   "trace.openLocation": "Ouvrir {target}",
   "trace.kind.scope": "Appel de",
-  "trace.kind.subScopeCall": "champ d'application",
   "trace.kind.scopeContextVariable": "Contexte",
   "trace.kind.inState": "état",
   "trace.group.inputs": "Entrées",
