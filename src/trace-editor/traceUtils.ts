@@ -1014,7 +1014,7 @@ export type Tone =
 
 export type Described = {
   symbol: string;
-  label: string;
+  label?: string;
   detail?: string;
   className?: string;
   tone: Tone;
@@ -1128,14 +1128,14 @@ export function describeKind(kind: TraceKind, intl: IntlShape): Described {
       };
     case 'scope_var': {
       const role = scopeVarRole(kind);
-      const [label, tone, className]: [string, Tone, string] =
+      const [label, tone, className]: [string | undefined, Tone, string] =
         role === 'context'
           ? [t('trace.kind.scopeContextVariable'), 'context', 'context']
           : role === 'input'
-            ? ['', 'input', 'input']
+            ? [undefined, 'input', 'input']
             : role === 'output'
-              ? ['', 'output', 'output']
-              : [t('trace.kind.scopeVariable'), 'plain', 'internal'];
+              ? [undefined, 'output', 'output']
+              : [undefined, 'plain', 'internal'];
       return {
         symbol: '≔',
         label,
@@ -1183,6 +1183,14 @@ export function describeKind(kind: TraceKind, intl: IntlShape): Described {
         label: t('trace.kind.condition'),
         tone: 'branch',
         showsValue: true,
+        showsCode: true,
+      };
+    case 'match_condition':
+      return {
+        symbol: '⊡',
+        label: t('trace.kind.match_condition'),
+        tone: 'branch',
+        showsValue: false,
         showsCode: true,
       };
     case 'if_branching':
