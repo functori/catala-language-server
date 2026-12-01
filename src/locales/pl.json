@@ -303,7 +303,6 @@
   "trace.equalTo": "równe",
   "trace.openLocation": "Otwórz {target}",
   "trace.kind.scope": "Wywołania zakresu",
-  "trace.kind.subScopeCall": "Zakres wewnętrzny",
   "trace.kind.scopeContextVariable": "Kontekst",
   "trace.kind.inState": "stan",
   "trace.group.inputs": "Wejścia",
