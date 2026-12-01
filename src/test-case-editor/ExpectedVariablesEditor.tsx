@@ -1,4 +1,10 @@
-import { type ReactElement, type Ref, useState } from 'react';
+import {
+  Fragment,
+  type MouseEvent,
+  type ReactElement,
+  type Ref,
+  useState,
+} from 'react';
 import type { IntlShape } from 'react-intl';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { VscodeButton, VscodeTextfield } from '@vscode-elements/react-elements';
@@ -8,6 +14,10 @@ import {
   type TraceValue,
   findTraceVariable,
   formatTraceValue,
+  groupByRole,
+  roleColor,
+  scopeVarGroupLabel,
+  type ScopeVarRole,
   traceVariablesForTest,
   traceValueEqual,
   traceValueFromRuntime,
@@ -543,7 +553,6 @@ function VariableCatalog({
   const q = query.trim().toLowerCase();
   const filteredStep = q ? filterByName(trVariables, q) : trVariables;
   const [rootName, filtered] = innerStep(filteredStep) ?? ['', []];
-  let [variables, stateVariables] = isolateStateVariable(filtered);
   const onAddVar = (path: string, tv: TraceValue | null): void => {
     onAdd(`${rootName}.${path}`, tv);
   };
@@ -564,6 +573,7 @@ function VariableCatalog({
             from the content would make the whole table jump around while the
             user is reading or typing in it. */}
         <colgroup>
+          <col className="variable-catalog-col-role" />
           <col className="variable-catalog-col-chevron" />
           <col />
           <col className="variable-catalog-col-value" />
@@ -571,45 +581,17 @@ function VariableCatalog({
           <col className="variable-catalog-col-actions" />
         </colgroup>
         <tbody>
-          {[...stateVariables.entries()].map(([stateName, nodes]) => (
-            <StateRow
-              testing_scope={testing_scope}
-              key={`st-${stateName}`}
-              varName={stateName}
-              nodes={nodes}
-              crumbs={[]}
-              onAdd={onAddVar}
-            />
-          ))}
-          {variables
-            .filter(
-              (v): v is Extract<TraceVariable, { kind: 'value' }> =>
-                v.kind === 'value' && outputs[v.name] === undefined
-            )
-            .map((v) => (
-              <ValueRow
-                testing_scope={testing_scope}
-                key={`v-${v.name}`}
-                node={v}
-                crumbs={[]}
-                onAdd={onAddVar}
-              />
-            ))}
-          {filtered
-            .filter(
-              (v): v is Extract<TraceVariable, { kind: 'step' }> =>
-                v.kind === 'step' && !v.name.includes('#')
-            )
-            .map((v) => (
-              <StepRow
-                testing_scope={testing_scope}
-                key={`s-${variableSegment(v)}`}
-                node={v}
-                crumbs={[]}
-                onAdd={onAddVar}
-                filtering={q !== ''}
-              />
-            ))}
+          <CatalogLevel
+            testing_scope={testing_scope}
+            variables={filtered.filter(
+              (v) =>
+                (v.kind === 'step' || v.role !== 'output') &&
+                outputs[v.name] === undefined
+            )}
+            crumbs={[]}
+            onAdd={onAddVar}
+            filtering={q !== ''}
+          />
         </tbody>
       </table>
     </>
@@ -631,34 +613,62 @@ function toDisplayCrumbs(crumbs: string[]): { text: string; index: boolean }[] {
   return out;
 }
 
+const crumbSeparator = (
+  <span
+    style={{
+      color: 'var(--vscode-descriptionForeground)',
+      margin: '0 0.4em',
+    }}
+  >
+    /
+  </span>
+);
+
 function Breadcrumb({ crumbs }: { crumbs: string[] }): ReactElement {
+  const [full, setFull] = useState(false);
   const display = toDisplayCrumbs(crumbs);
   const boldIdx = display.reduce((acc, c, i) => (c.index ? acc : i), -1);
+  const toggle = (e: MouseEvent): void => {
+    e.stopPropagation();
+    setFull((f) => !f);
+  };
+  const crumb = (
+    c: { text: string; index: boolean },
+    i: number
+  ): ReactElement => (
+    <span key={i}>
+      {i > 0 && crumbSeparator}
+      <span
+        style={
+          i === boldIdx
+            ? { fontWeight: 600 }
+            : { color: 'var(--vscode-descriptionForeground)' }
+        }
+      >
+        {c.text}
+      </span>
+    </span>
+  );
+  if (boldIdx <= 0) {
+    return <>{display.map(crumb)}</>;
+  }
+  const tail = display.slice(boldIdx).map((c, i) => crumb(c, boldIdx + i));
   return (
     <>
-      {display.map((c, i) => (
-        <span key={i}>
-          {i > 0 && (
-            <span
-              style={{
-                color: 'var(--vscode-descriptionForeground)',
-                margin: '0 0.4em',
-              }}
-            >
-              /
-            </span>
-          )}
-          <span
-            style={
-              i === boldIdx
-                ? { fontWeight: 600 }
-                : { color: 'var(--vscode-descriptionForeground)' }
-            }
-          >
-            {c.text}
+      <span
+        style={{ cursor: 'pointer' }}
+        title={display.map((c) => c.text).join(' / ')}
+        onClick={toggle}
+      >
+        {full ? (
+          display.slice(0, boldIdx).map(crumb)
+        ) : (
+          <span style={{ color: 'var(--vscode-descriptionForeground)' }}>
+            …
           </span>
-        </span>
-      ))}
+        )}
+      </span>
+      {tail}
     </>
   );
 }
@@ -686,64 +696,99 @@ function StepRow({
     paddingBottom: show ? '0.5em' : undefined,
   };
 
-  let [variables, stateVariables] = isolateStateVariable(node.variables);
-
   return (
     <>
       <tr style={{ cursor: 'pointer' }} onClick={() => setOpen((o) => !o)}>
-        <td style={cellStyle}>
+        <td colSpan={6} style={cellStyle}>
           <span
             className={`codicon codicon-chevron-${show ? 'down' : 'right'}`}
+            style={{ width: '1.5em' }}
           />
-        </td>
-        <td colSpan={4} style={cellStyle}>
           <Breadcrumb crumbs={selfCrumbs} />
         </td>
       </tr>
       {show && (
-        <>
-          {variables
-            .filter(
-              (v): v is Extract<TraceVariable, { kind: 'value' }> =>
-                v.kind === 'value' && !v.name.includes('#')
-            )
-            .map((v) => (
-              <ValueRow
-                testing_scope={testing_scope}
-                key={`v-${v.name}`}
-                node={v}
-                crumbs={selfCrumbs}
-                onAdd={onAdd}
-              />
-            ))}
-          {[...stateVariables.entries()].map(([stateName, nodes]) => (
-            <StateRow
-              testing_scope={testing_scope}
-              key={`st-${stateName}`}
-              varName={stateName}
-              nodes={nodes}
-              crumbs={selfCrumbs}
-              onAdd={onAdd}
-              filtering={filtering}
-            />
-          ))}
-          {node.variables
-            .filter(
-              (v): v is Extract<TraceVariable, { kind: 'step' }> =>
-                v.kind === 'step' && !v.name.includes('#')
-            )
-            .map((v) => (
-              <StepRow
-                testing_scope={testing_scope}
-                key={`s-${variableSegment(v)}`}
-                node={v}
-                crumbs={selfCrumbs}
-                onAdd={onAdd}
-                filtering={filtering}
-              />
-            ))}
-        </>
+        <CatalogLevel
+          testing_scope={testing_scope}
+          variables={node.variables}
+          crumbs={selfCrumbs}
+          onAdd={onAdd}
+          filtering={filtering}
+        />
       )}
+    </>
+  );
+}
+
+function CatalogLevel({
+  testing_scope,
+  variables,
+  crumbs,
+  onAdd,
+  filtering,
+}: {
+  testing_scope: string;
+  variables: TraceVariable[];
+  crumbs: string[];
+  onAdd(path: string, tv: TraceValue | null): void;
+  filtering?: boolean;
+}): ReactElement {
+  const values = variables.filter(
+    (v): v is Extract<TraceVariable, { kind: 'value' }> =>
+      v.kind === 'value' && isShownValue(v)
+  );
+  return (
+    <>
+      {groupByRole(values, (v) => v.role ?? 'internal').map(
+        ({ role, members }) => {
+          const [plain, stateVariables] = isolateStateVariable(members);
+          const shownValues = plain.filter(
+            (v): v is Extract<TraceVariable, { kind: 'value' }> =>
+              v.kind === 'value'
+          );
+          return (
+            <Fragment key={role}>
+              {shownValues.map((v, i) => (
+                <ValueRow
+                  testing_scope={testing_scope}
+                  key={`v-${v.name}`}
+                  node={v}
+                  role={i === 0 ? role : undefined}
+                  crumbs={crumbs}
+                  onAdd={onAdd}
+                />
+              ))}
+              {[...stateVariables.entries()].map(([stateName, nodes], i) => (
+                <StateRow
+                  testing_scope={testing_scope}
+                  key={`st-${stateName}`}
+                  varName={stateName}
+                  nodes={nodes}
+                  role={i === 0 && shownValues.length === 0 ? role : undefined}
+                  crumbs={crumbs}
+                  onAdd={onAdd}
+                  filtering={filtering}
+                />
+              ))}
+            </Fragment>
+          );
+        }
+      )}
+      {variables
+        .filter(
+          (v): v is Extract<TraceVariable, { kind: 'step' }> =>
+            v.kind === 'step' && drawsSomething(v)
+        )
+        .map((v) => (
+          <StepRow
+            testing_scope={testing_scope}
+            key={`s-${variableSegment(v)}`}
+            node={v}
+            crumbs={crumbs}
+            onAdd={onAdd}
+            filtering={filtering}
+          />
+        ))}
     </>
   );
 }
@@ -752,6 +797,7 @@ function StateRow({
   testing_scope,
   varName,
   nodes,
+  role,
   crumbs,
   onAdd,
   filtering,
@@ -759,6 +805,7 @@ function StateRow({
   testing_scope: string;
   varName: string;
   nodes: TraceVariable[];
+  role?: ScopeVarRole;
   crumbs: string[];
   onAdd(path: string, tv: TraceValue | null): void;
   filtering?: boolean;
@@ -768,6 +815,7 @@ function StateRow({
   return (
     <>
       <tr className="state-row" onClick={() => setOpen((o) => !o)}>
+        <RoleCell role={role} />
         <td />
         {/* The cell must stay a real table cell for `colSpan` to apply, so the
             flex layout lives on an inner element rather than on the `td`
@@ -805,15 +853,47 @@ function StateRow({
   );
 }
 
+function isShownValue(
+  node: Extract<TraceVariable, { kind: 'value' }>
+): boolean {
+  const computed = node.value;
+  return !(
+    computed === undefined ||
+    computed.kind === 'struct' ||
+    computed.kind === 'array' ||
+    (computed.kind === 'enum' && computed.value !== undefined)
+  );
+}
+
+function drawsSomething(v: TraceVariable): boolean {
+  return v.kind === 'value'
+    ? isShownValue(v)
+    : !v.name.includes('#') && v.variables.some(drawsSomething);
+}
+
+function RoleCell({ role }: { role?: ScopeVarRole }): ReactElement {
+  if (role === undefined) return <td />;
+  return (
+    <td
+      className="variable-catalog-ellipsis variable-catalog-role"
+      style={{ color: roleColor(role) }}
+    >
+      <FormattedMessage id={scopeVarGroupLabel[role]} />
+    </td>
+  );
+}
+
 function ValueRow({
   testing_scope,
   node,
+  role,
   crumbs,
   padding,
   onAdd,
 }: {
   testing_scope: string;
   node: Extract<TraceVariable, { kind: 'value' }>;
+  role?: ScopeVarRole;
   crumbs: string[];
   padding?: boolean | undefined;
   onAdd(path: string, tv: TraceValue | null): void;
@@ -833,12 +913,7 @@ function ValueRow({
     setSeed(computedKey);
     setInput(computedRuntime);
   }
-  if (
-    computed === undefined ||
-    computed.kind === 'struct' ||
-    computed.kind === 'array' ||
-    (computed.kind === 'enum' && computed.value !== undefined)
-  ) {
+  if (computed === undefined || !isShownValue(node)) {
     return null;
   }
   const path = variablePath(crumbs.join('.'), node);
@@ -849,6 +924,7 @@ function ValueRow({
     splittedName.length == 1 ? splittedName[0] : splittedName[1];
   return (
     <tr>
+      <RoleCell role={role} />
       <td />
       <td className="variable-catalog-ellipsis" title={prettyName}>
         {padding && (

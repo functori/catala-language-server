@@ -54,7 +54,7 @@ export type TraceElement = {
 };
 
 export type TraceVariable =
-  | { kind: 'value'; name: string; value?: TraceValue }
+  | { kind: 'value'; name: string; value?: TraceValue; role?: ScopeVarRole }
   | {
       kind: 'step';
       name: string;
@@ -452,6 +452,7 @@ function traceVariablesAux(
     const varCond =
       (k.kind === 'scope_var' && k.input !== 'only_input') ||
       k.kind === 'local_var';
+    const role = k.kind === 'scope_var' ? scopeVarRole(k) : undefined;
     if (
       (k.kind === 'scope_call' || varCond) &&
       te.trace !== undefined &&
@@ -463,6 +464,7 @@ function traceVariablesAux(
           kind: 'value',
           name: k.name,
           value: te.value,
+          role,
         });
       } else if (variables.length !== 0) {
         if (
@@ -472,7 +474,7 @@ function traceVariablesAux(
           te.value.kind !== 'struct' &&
           te.value.kind !== 'array'
         ) {
-          acc.push({ kind: 'value', name: k.name, value: te.value });
+          acc.push({ kind: 'value', name: k.name, value: te.value, role });
         }
         acc.push({
           kind: 'step',
@@ -484,7 +486,7 @@ function traceVariablesAux(
       }
     } else {
       if (varCond && typeof k.name === 'string') {
-        acc.push({ kind: 'value', name: k.name, value: te.value });
+        acc.push({ kind: 'value', name: k.name, value: te.value, role });
       }
       if (te.trace !== undefined) {
         traceVariablesAux(te.trace, acc);
@@ -504,8 +506,8 @@ function indexDuplicateSteps(variables: TraceVariable[]): TraceVariable[] {
     if (v.kind !== 'step') return v;
     const step = { ...v, variables: indexDuplicateSteps(v.variables) };
     if ((counts.get(v.name) ?? 0) > 1) {
-      const i = seen.get(v.name) ?? 0;
-      seen.set(v.name, i + 1);
+      const i = (seen.get(v.name) ?? 0) + 1;
+      seen.set(v.name, i);
       return { ...step, index: i };
     }
     return step;
@@ -1033,6 +1035,57 @@ export function scopeVarRole(kind: TraceKind): ScopeVarRole {
   if (kind.input === 'only_input') return 'input';
   if (kind.output === true) return 'output';
   return 'internal';
+}
+
+// The order in which the scope variables of a scope are shown.
+const scopeVarOrder: ScopeVarRole[] = [
+  'input',
+  'context',
+  'internal',
+  'output',
+];
+
+export const scopeVarGroupLabel: Record<ScopeVarRole, string> = {
+  input: 'trace.group.inputs',
+  context: 'trace.group.context',
+  internal: 'trace.group.internals',
+  output: 'trace.group.outputs',
+};
+
+export function toneColor(tone: Tone): string | undefined {
+  switch (tone) {
+    case 'scope':
+      return 'var(--vscode-symbolIcon-functionForeground, var(--vscode-terminal-ansiCyan))';
+    case 'branch':
+      return 'var(--vscode-symbolIcon-keywordForeground, var(--vscode-terminal-ansiBlue))';
+    case 'input':
+      return 'var(--vscode-charts-yellow)';
+    case 'context':
+      return 'var(--vscode-terminal-ansiCyan)';
+    case 'output':
+      return 'var(--vscode-charts-orange)';
+    case 'local':
+      return 'var(--vscode-descriptionForeground)';
+    case 'error':
+      return 'var(--vscode-errorForeground)';
+    default:
+      return undefined;
+  }
+}
+
+export function roleColor(role: ScopeVarRole): string | undefined {
+  return toneColor(role === 'internal' ? 'plain' : role);
+}
+
+// One group per role present, in the order above; each keeps the items' order.
+export function groupByRole<T>(
+  items: T[],
+  roleOf: (item: T) => ScopeVarRole
+): { role: ScopeVarRole; members: T[] }[] {
+  return scopeVarOrder.flatMap((role) => {
+    const members = items.filter((item) => roleOf(item) === role);
+    return members.length > 0 ? [{ role, members }] : [];
+  });
 }
 
 // The scope call among the children of an output or internal scope variable,

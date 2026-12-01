@@ -481,10 +481,12 @@ export async function activate(
 
   const settingsStore = new SettingsStore(context);
   context.subscriptions.push(
-    vscode.commands.registerCommand('catala.openSettings', () =>
+    vscode.commands.registerCommand('catala.openSettings', (filter?: string) =>
       vscode.commands.executeCommand(
         'workbench.action.openSettings',
-        '@ext:catalalang.catala'
+        filter === undefined
+          ? '@ext:catalalang.catala'
+          : `@ext:catalalang.catala ${filter}`
       )
     )
   );
