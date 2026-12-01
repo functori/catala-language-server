@@ -5,14 +5,15 @@ import {
   formatTraceValue,
   inlineTraceValue,
 } from '../src/trace-editor/traceUtils';
-import type { TraceKind } from '../src/trace-editor/traceUtils';
+import type { TraceKind, TraceValue } from '../src/trace-editor/traceUtils';
 
 // Echo the message id back, so assertions read as the key that was picked.
 const intl = {
   formatMessage: ({ id }: { id: string }) => id,
 } as unknown as IntlShape;
 
-const label = (kind: TraceKind): string => describeKind(kind, intl).label;
+const label = (kind: TraceKind): string | undefined =>
+  describeKind(kind, intl).label;
 
 const scopeVar = (input: string, output: boolean): TraceKind =>
   ({ kind: 'scope_var', name: 'v', input, output }) as unknown as TraceKind;
@@ -22,7 +23,7 @@ describe('scope variable labels', () => {
     expect(label(scopeVar('reentrant', false))).toBe(
       'trace.kind.scopeContextVariable'
     );
-    expect(label(scopeVar('no_input', false))).toBe('');
+    expect(label(scopeVar('no_input', false))).toBe(undefined);
     expect(label({ kind: 'local_var', name: 'v' } as TraceKind)).toBe(
       'trace.kind.localVariable'
     );
@@ -37,7 +38,7 @@ describe('scope variable labels', () => {
   it('treats a missing output flag as internal, not output', () => {
     expect(
       label({ kind: 'scope_var', name: 'v', input: 'no_input' } as TraceKind)
-    ).toBe('');
+    ).toBe(undefined);
   });
 
   it('shows the code pill for every scope variable, inputs included', () => {
@@ -52,11 +53,11 @@ describe('scope variable labels', () => {
 });
 
 describe('empty list values', () => {
-  const empty = { kind: 'array', values: [] } as const;
+  const empty = { kind: 'array', values: [] } as TraceValue;
   const full = {
     kind: 'array',
     values: [[{ kind: 'integer', value: 1 }, undefined]],
-  } as const;
+  } as TraceValue;
 
   it('reads an empty list inline in the trace tree, so it needs no pill', () => {
     expect(inlineTraceValue(empty, intl)).toBe('[]');
