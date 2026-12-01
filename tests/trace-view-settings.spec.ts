@@ -63,6 +63,18 @@ describe('flattenHiddenKinds', () => {
     ]);
   });
 
+  it('collapses hidden match conditions in hidden match branchings', () => {
+    const trace = [
+      node('scope_call', [
+        node('match_branching', [node('match_condition', [node('scope_var')])]),
+      ]),
+    ];
+    const shows = hide('match_branching', 'match_condition');
+    expect(kinds(flattenHiddenKinds(trace, shows))).toEqual([
+      { scope_call: ['scope_var'] },
+    ]);
+  });
+
   it('hides elements at the root too', () => {
     const trace = [
       node('function_call', [node('scope_var')]),
