@@ -305,6 +305,7 @@
   "trace.kind.scope": "Wywołania zakresu",
   "trace.kind.subScopeCall": "Zakres wewnętrzny",
   "trace.kind.scopeContextVariable": "Kontekst",
+  "trace.kind.inState": "stan",
   "trace.group.inputs": "Wejścia",
   "trace.group.context": "Kontekst",
   "trace.group.internals": "Wewnętrzne",
