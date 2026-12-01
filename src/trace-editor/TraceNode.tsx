@@ -219,6 +219,10 @@ function asCodeLocation(v: JsonValue | undefined): CodeLocation | undefined {
   return undefined;
 }
 
+function isCondition(kind: TraceKind): boolean {
+  return kind.kind == 'match_condition' || kind.kind == 'branch_condition';
+}
+
 // -- Components ---------------------------------------------------------------
 
 export default function TraceNode({
@@ -289,9 +293,7 @@ export default function TraceNode({
   // row, longer code behind the code pill.
   const snippet = useSnippet(snippetPos, withRuleHeader);
   const shortCode =
-    snippet && te.element.kind == 'match_condition'
-      ? inlineCode(snippet.text)
-      : undefined;
+    snippet && isCondition(te.element) ? inlineCode(snippet.text) : undefined;
   // Not shown while the code is fetched: it may turn out short.
   const codePill =
     snippetPos !== undefined &&
@@ -374,9 +376,23 @@ export default function TraceNode({
         <span style={{ ...symbolStyle, color: accentColor }}>
           {described.symbol}
         </span>
-        <span style={{ ...labelStyle, color: accentColor }}>
-          <HighlightText filters={filters} text={described.label} />
-        </span>
+        {described.label && (
+          <span style={{ ...labelStyle, color: accentColor }}>
+            <HighlightText filters={filters} text={described.label} />
+          </span>
+        )}
+        {shortCode !== undefined &&
+          snippetPos &&
+          te.element.kind == 'branch_condition' && (
+            <CodeView code={shortCode} pos={snippetPos} filters={filters} />
+          )}
+        {codePill && te.element.kind == 'branch_condition' && (
+          <Pill
+            labelId="trace.code"
+            active={showCode}
+            onToggle={() => setShowCode((v) => !v)}
+          />
+        )}
         {described.detail && (
           <span className="trace-node-label" style={detailStyle}>
             <HighlightText filters={filters} text={described.detail} />
@@ -392,9 +408,11 @@ export default function TraceNode({
               : undefined
           }
         />{' '}
-        {shortCode !== undefined && snippetPos && (
-          <CodeView code={shortCode} pos={snippetPos} filters={filters} />
-        )}
+        {shortCode !== undefined &&
+          snippetPos &&
+          te.element.kind != 'branch_condition' && (
+            <CodeView code={shortCode} pos={snippetPos} filters={filters} />
+          )}
         <span style={pillsStyle}>
           {conditionsCount > 1 && (
             <PillsToggle
@@ -421,7 +439,7 @@ export default function TraceNode({
                   onToggle={() => setShowValue((v) => !v)}
                 />
               )}
-              {codePill && (
+              {codePill && te.element.kind != 'branch_condition' && (
                 <Pill
                   labelId="trace.code"
                   active={showCode}
@@ -571,13 +589,27 @@ function childEntries(
   children: TraceElement[]
 ): ChildEntry[] {
   if (te.element.kind !== 'scope_call') {
-    return children.map((c, index) => ({ kind: 'node', te: c, index }));
+    return children.map((c, index) => {
+      if (
+        c.element.kind == 'branch_condition' &&
+        children[index + 1]?.element.kind == 'match_branching'
+      ) {
+        c.element.kind = 'match_condition';
+      }
+      return { kind: 'node', te: c, index };
+    });
   }
   const scopeVars: [TraceElement, number][] = [];
   const entries: ChildEntry[] = [];
   let groupsAt: number | undefined;
   children.forEach((c, index) => {
     if (c.element.kind !== 'scope_var') {
+      if (
+        c.element.kind == 'branch_condition' &&
+        children[index + 1]?.element.kind == 'match_branching'
+      ) {
+        c.element.kind = 'match_condition';
+      }
       entries.push({ kind: 'node', te: c, index });
       return;
     }
