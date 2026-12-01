@@ -305,6 +305,7 @@
   "trace.kind.scope": "Appel de",
   "trace.kind.subScopeCall": "champ d'application",
   "trace.kind.scopeContextVariable": "Contexte",
+  "trace.kind.inState": "état",
   "trace.group.inputs": "Entrées",
   "trace.group.context": "Contexte",
   "trace.group.internals": "Internes",

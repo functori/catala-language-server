@@ -394,9 +394,7 @@ export default function TraceNode({
           />
         )}
         {described.detail && (
-          <span className="trace-node-label" style={detailStyle}>
-            <HighlightText filters={filters} text={described.detail} />
-          </span>
+          <DetailView detail={described.detail} filters={filters} />
         )}
         <ValueView
           te={te}
@@ -964,6 +962,36 @@ const symbolStyle: CSSProperties = {
   flex: '0 0 auto',
   textAlign: 'center',
 };
+
+// A state variable is named 'a#b': shown as 'a in state b', where only the
+// variable and the state have the detail style
+function DetailView({
+  detail,
+  filters,
+}: {
+  detail: string;
+  filters: Filter[];
+}): ReactElement {
+  const i = detail.indexOf('#');
+  if (i < 0) {
+    return (
+      <span className="trace-node-label" style={detailStyle}>
+        <HighlightText filters={filters} text={detail} />
+      </span>
+    );
+  }
+  return (
+    <span className="trace-node-label">
+      <span style={detailStyle}>
+        <HighlightText filters={filters} text={detail.slice(0, i)} />
+      </span>{' '}
+      <FormattedMessage id="trace.kind.inState" />{' '}
+      <span style={detailStyle}>
+        <HighlightText filters={filters} text={detail.slice(i + 1)} />
+      </span>
+    </span>
+  );
+}
 
 const labelStyle: CSSProperties = {
   fontWeight: 600,
