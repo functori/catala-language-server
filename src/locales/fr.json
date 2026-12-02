@@ -241,7 +241,6 @@
   "trace.layout.trace": "Trace",
   "trace.copyJson": "Copier",
   "trace.copiedJson": "Copié",
-  "trace.filteredView": "Trace filtrée sur « {filter} »",
   "trace.closePanel": "Fermer cette vue",
   "trace.tuto.chapter.toolbar": "Barre d'outils",
   "trace.tuto.chapter.data": "Données",
