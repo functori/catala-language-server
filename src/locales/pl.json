@@ -241,7 +241,6 @@
   "trace.layout.trace": "Ślad",
   "trace.copyJson": "Kopiuj",
   "trace.copiedJson": "Skopiowano",
-  "trace.filteredView": "Ślad przefiltrowany według „{filter}”",
   "trace.closePanel": "Zamknij ten widok",
   "trace.tuto.chapter.toolbar": "Pasek narzędzi",
   "trace.tuto.chapter.data": "Dane",

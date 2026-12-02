@@ -504,6 +504,8 @@ function LayoutSlider({
   );
 }
 
+type Tab = { id: number; initialFilter?: string };
+
 function TraceResult({
   runState,
   cwd,
@@ -517,10 +519,13 @@ function TraceResult({
 }): ReactElement | null {
   const intl = useIntl();
   // One id per tab, used as its key so that each tab keeps its own state
-  const [tabs, setTabs] = useState<number[]>([0]);
+  const [tabs, setTabs] = useState<Tab[]>([{ id: 0 }]);
   const [selectedTab, setSelectedTab] = useState(0);
-  const addTab = (): void => {
-    setTabs((ts) => [...ts, Math.max(...ts) + 1]);
+  const addTab = (initialFilter?: string): void => {
+    setTabs((ts) => [
+      ...ts,
+      { id: Math.max(...ts.map((tab) => tab.id)) + 1, initialFilter },
+    ]);
     setSelectedTab(tabs.length);
   };
   // The selected tab stays the same one, or its left neighbour if it is closed
@@ -554,8 +559,8 @@ function TraceResult({
           selectedIndex={selectedTab}
           onVscTabsSelect={(e) => setSelectedTab(e.detail.selectedIndex)}
         >
-          {tabs.map((id, index) => [
-            <VscodeTabHeader key={`header-${id}`} slot="header">
+          {tabs.map((tab, index) => [
+            <VscodeTabHeader key={`header-${tab.id}`} slot="header">
               <FormattedMessage id="trace.tab" values={{ index: index + 1 }} />
               {tabs.length > 1 && (
                 <VscodeToolbarButton
@@ -570,12 +575,14 @@ function TraceResult({
                 />
               )}
             </VscodeTabHeader>,
-            <VscodeTabPanel key={`panel-${id}`}>
+            <VscodeTabPanel key={`panel-${tab.id}`}>
               <TracePanel
                 trace={runState.trace}
                 cwd={cwd}
                 test={test}
                 filterRequest={filterRequest}
+                spawnPanel={(filter) => addTab(filter)}
+                initialFilter={tab.initialFilter}
               />
             </VscodeTabPanel>,
           ])}
@@ -583,7 +590,10 @@ function TraceResult({
             slot="header"
             icon="add"
             label={intl.formatMessage({ id: 'trace.newTab' })}
-            onClick={addTab}
+            onClick={(e) => {
+              e.preventDefault();
+              addTab();
+            }}
           />
         </VscodeTabs>
       );
