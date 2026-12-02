@@ -2,7 +2,7 @@ import { type MouseEvent, useSyncExternalStore } from 'react';
 import type { TraceDownMessage } from './messages';
 
 export type AddFilter = (filter: string) => void;
-type SpawnPanel = (filter: string) => void;
+export type SpawnPanel = (filter: string) => void;
 
 export type TraceMenuActions = {
   spawnPanel: SpawnPanel;

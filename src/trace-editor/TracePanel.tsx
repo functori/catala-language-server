@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import {
   type CSSProperties,
   type ReactElement,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -34,7 +33,7 @@ import {
   FilterKindContext,
   IndexContext,
 } from './traceContexts';
-import type { AddFilter } from './traceMenu';
+import type { AddFilter, SpawnPanel } from './traceMenu';
 import { useTraceMenu } from './traceMenu';
 import { FilterPins, type Filter, type FilterKind } from '../FilterPin';
 import TraceNode from './TraceNode';
@@ -212,6 +211,7 @@ export default function TracePanel({
   onClose,
   focusOnMount,
   fromClosestMatch,
+  spawnPanel,
 }: {
   trace: TraceElement[];
   cwd: string;
@@ -222,6 +222,7 @@ export default function TracePanel({
   onClose?: () => void;
   focusOnMount?: boolean;
   fromClosestMatch?: boolean;
+  spawnPanel: SpawnPanel;
 }): ReactElement {
   const intl = useIntl();
   const [expand, setExpand] = useState<ExpandCommand | null>(null);
@@ -234,15 +235,6 @@ export default function TracePanel({
   );
   const addFilter = createAddFilter(setSavedFilters);
   const [filterKind, setFilterKind] = useState<FilterKind>('or');
-
-  // Derived panel spawned by viewWithFilter command are stored here
-  const [derived, setDerived] = useState<{ id: number; filter: string }[]>([]);
-  const nextDerivedId = useRef(1);
-
-  const spawnPanel = useCallback((spawnFilter: string): void => {
-    const id = nextDerivedId.current++;
-    setDerived((old) => [...old, { id, filter: spawnFilter }]);
-  }, []);
 
   const menuProps = useTraceMenu(
     useMemo(() => ({ spawnPanel, addFilter }), [addFilter])
@@ -363,27 +355,6 @@ export default function TracePanel({
         filterKind={filterKind}
         addFilter={addFilter}
       />
-      {derived.map((d) => (
-        <div key={d.id} style={derivedPanelStyle}>
-          <TracePanel
-            trace={trace}
-            cwd={cwd}
-            test={test}
-            fromClosestMatch
-            focusOnMount
-            initialFilter={d.filter}
-            label={
-              <FormattedMessage
-                id="trace.filteredView"
-                values={{ filter: d.filter }}
-              />
-            }
-            onClose={() =>
-              setDerived((old) => old.filter((o) => o.id !== d.id))
-            }
-          />
-        </div>
-      ))}
     </div>
   );
 }
@@ -398,12 +369,6 @@ const rootListStyle: CSSProperties = {
   fontSize: 'var(--vscode-editor-font-size, 13px)',
   maxHeight: `var(${PANEL_HEIGHT_VAR}, 70vh)`,
   overflow: 'auto',
-};
-
-const derivedPanelStyle: React.CSSProperties = {
-  marginTop: 12,
-  paddingTop: 8,
-  borderTop: '1px solid var(--vscode-panel-border, transparent)',
 };
 
 /** Preformatted block, shared with the error report in `TraceEditor`. */
