@@ -9,7 +9,12 @@ import {
 import type { JsonValue } from '../shared/util_client';
 import { getVsCodeApi } from '../shared/webviewApi';
 import type { TraceUpMessage } from './messages';
-import { LocationSnippet, candidatePaths } from './LocationSnippet';
+import {
+  LocationSnippet,
+  candidatePaths,
+  inlineCode,
+  useSnippet,
+} from './LocationSnippet';
 import { isSelectingText } from './traceMenu';
 import type { AddFilter } from './traceMenu';
 import type {
@@ -19,6 +24,7 @@ import type {
   ScopeVarRole,
   TraceElement,
   TraceKind,
+  TraceValue,
 } from './traceUtils';
 import {
   dependencyValues,
@@ -27,7 +33,6 @@ import {
   elementCodeSpan,
   formatTraceValue,
   groupByRole,
-  toneColor,
   inlineTraceValue,
   stepPath,
   nodeMatchState,
@@ -37,6 +42,8 @@ import {
   scopeVarRole,
   subtreeHasMismatch,
   subtreeMatches,
+  toneColor,
+  subScopeCall,
 } from './traceUtils';
 import {
   CwdContext,
@@ -50,6 +57,46 @@ import {
 import { FormattedMessage, useIntl } from 'react-intl';
 import type { Filter } from '../FilterPin';
 import { HighlightText } from '../shared/Highlight';
+
+// The style of a value shown in a row, after its kind. A style cannot reach
+// the ::before and ::after of the value: it sets the variables that the
+// .trace-value class of the CSS shows in them.
+function traceValueStyle(value: TraceValue, locale: string): CSSProperties {
+  switch (value.kind) {
+    case 'absent':
+      return { fontWeight: 'bold' };
+    case 'bool':
+      return {
+        fontWeight: 'bold',
+        color: value.value
+          ? 'var(--vscode-testing-iconPassed, var(--vscode-charts-green))'
+          : 'var(--vscode-errorForeground, var(--vscode-charts-red))',
+      };
+    case 'integer':
+      return { fontWeight: 'bold' };
+    case 'decimal':
+      return { fontWeight: 'bold' };
+    case 'money':
+      switch (locale) {
+        case 'fr':
+          return { fontWeight: 'bold', '--after': "' €'" } as CSSProperties;
+        case 'pl':
+          return { fontWeight: 'bold', '--after': "' zł'" } as CSSProperties;
+        default:
+          return { fontWeight: 'bold', '--before': "'$'" } as CSSProperties;
+      }
+    case 'date':
+      return { fontWeight: 'bold' };
+    case 'duration':
+      return { fontWeight: 'bold' };
+    case 'enum':
+      return { fontWeight: 'bold' };
+    case 'struct':
+      return { fontWeight: 'bold' };
+    case 'array':
+      return { fontWeight: 'bold' };
+  }
+}
 
 function relatedLocations(kind: TraceKind): CodeLocation[] {
   const rp = kind.related_pos;
@@ -172,6 +219,10 @@ function asCodeLocation(v: JsonValue | undefined): CodeLocation | undefined {
   return undefined;
 }
 
+function isCondition(kind: TraceKind): boolean {
+  return kind.kind == 'match_condition' || kind.kind == 'branch_condition';
+}
+
 // -- Components ---------------------------------------------------------------
 
 export default function TraceNode({
@@ -182,6 +233,7 @@ export default function TraceNode({
   tested_scope,
   frames,
   addFilter,
+  expand,
 }: {
   te: TraceElement;
   depth: number;
@@ -190,6 +242,7 @@ export default function TraceNode({
   tested_scope?: string;
   frames: DependencyFrame[];
   addFilter: AddFilter;
+  expand?: boolean;
 }): ReactElement | null {
   const [showValue, setShowValue] = useState(false);
   const [showCode, setShowCode] = useState(false);
@@ -205,7 +258,7 @@ export default function TraceNode({
   const stepIndices = useContext(IndexContext);
   const filterKind = useContext(FilterKindContext);
   const intl = useIntl();
-  const defaultExpanded = depth < 2;
+  const defaultExpanded = depth < 2 || expand == true;
   const [expanded, setExpanded] = useState(defaultExpanded);
   useEffect(() => {
     setExpanded(
@@ -229,7 +282,24 @@ export default function TraceNode({
     }
   }, [hasMismatch]);
   const open = expanded;
-  if (filtering && !subtreeMatches(te, filters, intl, filterKind)) {
+  const hidden = filtering && !subtreeMatches(te, filters, intl, filterKind);
+  const described: Described = describeNode(te, intl);
+  const snippetPos =
+    !hidden && described.showsCode
+      ? (te.codeSpan ?? elementCodeSpan(te))
+      : undefined;
+  const withRuleHeader = te.element.kind === 'scope_var';
+  // Fetched here, before the hidden nodes leave: short code is shown in the
+  // row, longer code behind the code pill.
+  const snippet = useSnippet(snippetPos, withRuleHeader);
+  const shortCode =
+    snippet && isCondition(te.element) ? inlineCode(snippet.text) : undefined;
+  // Not shown while the code is fetched: it may turn out short.
+  const codePill =
+    snippetPos !== undefined &&
+    snippet !== undefined &&
+    shortCode === undefined;
+  if (hidden) {
     return null;
   }
   const [childFilters] = filtering
@@ -248,13 +318,9 @@ export default function TraceNode({
       matchClass = state === 'mismatch' ? 'failedMatch' : 'successMatch';
     }
   }
-  const described: Described = describeNode(te, intl);
   // The kind of a scope variable: the targets of steps of the tutorial.
   const kind =
     te.element.kind === 'scope_var' ? described.className : undefined;
-  const snippetPos = described.showsCode
-    ? (te.codeSpan ?? elementCodeSpan(te))
-    : undefined;
   const accentColor =
     te.element.kind === 'assertion'
       ? !te.trace
@@ -266,6 +332,7 @@ export default function TraceNode({
   const children = te.trace ?? [];
   const hasChildren = children.length > 0;
   const expandable = hasChildren || related.length > 0;
+  const expandChildren = subScopeCall(te) && children.length == 1;
   const containerValue =
     te.element.kind !== 'if_branching' &&
     te.element.kind !== 'scope_call' &&
@@ -280,6 +347,12 @@ export default function TraceNode({
     te.value.value === true
       ? asCodeLocation(te.element.cons_pos)
       : undefined;
+  const conditionsCount = [
+    containerValue !== undefined,
+    codePill,
+    dependencies.length > 0,
+    consPos !== undefined,
+  ].filter(Boolean).length;
   return (
     <li style={liStyle}>
       <div
@@ -303,13 +376,25 @@ export default function TraceNode({
         <span style={{ ...symbolStyle, color: accentColor }}>
           {described.symbol}
         </span>
-        <span style={{ ...labelStyle, color: accentColor }}>
-          <HighlightText filters={filters} text={described.label} />
-        </span>
-        {described.detail && (
-          <span className="trace-node-label" style={detailStyle}>
-            <HighlightText filters={filters} text={described.detail} />
+        {described.label && (
+          <span style={{ ...labelStyle, color: accentColor }}>
+            <HighlightText filters={filters} text={described.label} />
           </span>
+        )}
+        {shortCode !== undefined &&
+          snippetPos &&
+          te.element.kind == 'branch_condition' && (
+            <CodeView code={shortCode} pos={snippetPos} filters={filters} />
+          )}
+        {codePill && te.element.kind == 'branch_condition' && (
+          <Pill
+            labelId="trace.code"
+            active={showCode}
+            onToggle={() => setShowCode((v) => !v)}
+          />
+        )}
+        {described.detail && (
+          <DetailView detail={described.detail} filters={filters} />
         )}
         <ValueView
           te={te}
@@ -320,12 +405,14 @@ export default function TraceNode({
               ? (): void => setShowValue((v) => !v)
               : undefined
           }
-        />
-        {(containerValue !== undefined ||
-          snippetPos !== undefined ||
-          dependencies.length > 0 ||
-          consPos) && (
-          <span style={pillsStyle}>
+        />{' '}
+        {shortCode !== undefined &&
+          snippetPos &&
+          te.element.kind != 'branch_condition' && (
+            <CodeView code={shortCode} pos={snippetPos} filters={filters} />
+          )}
+        <span style={pillsStyle}>
+          {conditionsCount > 1 && (
             <PillsToggle
               open={showPills}
               onToggle={() => {
@@ -339,8 +426,10 @@ export default function TraceNode({
                 setShowPills(!showPills);
               }}
             />
-            {/* Kept in the page when folded, for the tutorial to find them. */}
-            <span style={showPills ? pillListStyle : hiddenStyle}>
+          )}
+          {/* Kept in the page when folded, for the tutorial to find them. */}
+          {(conditionsCount == 1 || showPills) && (
+            <span style={pillListStyle}>
               {containerValue !== undefined && (
                 <Pill
                   labelId="trace.value"
@@ -348,7 +437,7 @@ export default function TraceNode({
                   onToggle={() => setShowValue((v) => !v)}
                 />
               )}
-              {snippetPos && (
+              {codePill && te.element.kind != 'branch_condition' && (
                 <Pill
                   labelId="trace.code"
                   active={showCode}
@@ -370,8 +459,8 @@ export default function TraceNode({
                 />
               )}
             </span>
-          </span>
-        )}
+          )}
+        </span>
       </div>
       {showValue && containerValue !== undefined && (
         <div style={openContentStyle}>
@@ -415,12 +504,12 @@ export default function TraceNode({
           </div>
         </div>
       )}
-      {showCode && snippetPos && (
+      {showCode && codePill && snippetPos && (
         <div style={openContentStyle}>
           <LocationSnippet
             pos={snippetPos}
             filters={filters}
-            withRuleHeader={te.element.kind === 'scope_var'}
+            withRuleHeader={withRuleHeader}
           />
         </div>
       )}
@@ -459,6 +548,7 @@ export default function TraceNode({
                     tested_scope={testedScope}
                     frames={[{ nodes: children, before: i }, ...frames]}
                     addFilter={addFilter}
+                    expand={expandChildren}
                   />
                 );
                 return entry.kind === 'group' ? (
@@ -497,13 +587,27 @@ function childEntries(
   children: TraceElement[]
 ): ChildEntry[] {
   if (te.element.kind !== 'scope_call') {
-    return children.map((c, index) => ({ kind: 'node', te: c, index }));
+    return children.map((c, index) => {
+      if (
+        c.element.kind == 'branch_condition' &&
+        children[index + 1]?.element.kind == 'match_branching'
+      ) {
+        c.element.kind = 'match_condition';
+      }
+      return { kind: 'node', te: c, index };
+    });
   }
   const scopeVars: [TraceElement, number][] = [];
   const entries: ChildEntry[] = [];
   let groupsAt: number | undefined;
   children.forEach((c, index) => {
     if (c.element.kind !== 'scope_var') {
+      if (
+        c.element.kind == 'branch_condition' &&
+        children[index + 1]?.element.kind == 'match_branching'
+      ) {
+        c.element.kind = 'match_condition';
+      }
       entries.push({ kind: 'node', te: c, index });
       return;
     }
@@ -608,6 +712,43 @@ function ScopeVarGroup({
   );
 }
 
+// The code of a node, short enough to be shown in its row: in place of the
+// code pill, as ValueView shows a short value in place of the value pill.
+function CodeView({
+  code,
+  pos,
+  filters,
+}: {
+  code: string;
+  pos: CodeLocation;
+  filters: Filter[];
+}): ReactElement {
+  const cwd = useContext(CwdContext);
+  const intl = useIntl();
+  const onClick = (e: MouseEvent): void => {
+    e.stopPropagation();
+    const message: TraceUpMessage = {
+      kind: 'openLocation',
+      files: candidatePaths(cwd, pos.file),
+      start: pos.start,
+      end: pos.end,
+    };
+    getVsCodeApi().postMessage(message);
+  };
+  return (
+    <code
+      style={inlineCodeStyle}
+      title={intl.formatMessage(
+        { id: 'trace.openLocation' },
+        { target: posText(pos) }
+      )}
+      onClick={onClick}
+    >
+      <HighlightText filters={filters} text={code} />
+    </code>
+  );
+}
+
 function ValueView({
   te,
   described,
@@ -644,10 +785,15 @@ function ValueView({
     return (
       <span style={valueStyle}>
         ={' '}
-        <HighlightText
-          filters={filters}
-          text={intl.formatMessage({ id: 'trace.absent' })}
-        />
+        <span
+          className="trace-value"
+          style={traceValueStyle(te.value, intl.locale)}
+        >
+          <HighlightText
+            filters={filters}
+            text={intl.formatMessage({ id: 'trace.absent' })}
+          />
+        </span>
       </span>
     );
   }
@@ -674,9 +820,17 @@ function ValueView({
     );
   }
   return (
-    <span style={valueStyle}>
-      = <HighlightText filters={filters} text={fv} />
-    </span>
+    <>
+      <span style={valueStyle}>
+        <FormattedMessage id="trace.equalTo" />
+      </span>
+      <span
+        className="trace-value"
+        style={traceValueStyle(te.value, intl.locale)}
+      >
+        <HighlightText filters={filters} text={fv} />
+      </span>
+    </>
   );
 }
 
@@ -721,10 +875,6 @@ const pillsStyle: CSSProperties = {
 const pillListStyle: CSSProperties = {
   display: 'inline-flex',
   gap: 4,
-};
-
-const hiddenStyle: CSSProperties = {
-  display: 'none',
 };
 
 // A small framed button, so that it reads as one, darkened on hover.
@@ -781,6 +931,16 @@ const dependencyPillStyle: CSSProperties = {
   color: 'var(--vscode-foreground)',
 };
 
+const inlineCodeStyle: CSSProperties = {
+  cursor: 'pointer',
+  padding: '0 4px',
+  borderRadius: 2,
+  fontFamily: 'var(--vscode-editor-font-family, monospace)',
+  background:
+    'var(--vscode-textCodeBlock-background, var(--vscode-editor-background))',
+  border: '1px solid var(--vscode-panel-border, transparent)',
+};
+
 const containerValueStyle: CSSProperties = {
   margin: '2px 0 4px 22px',
   whiteSpace: 'pre-wrap',
@@ -802,6 +962,36 @@ const symbolStyle: CSSProperties = {
   flex: '0 0 auto',
   textAlign: 'center',
 };
+
+// A state variable is named 'a#b': shown as 'a in state b', where only the
+// variable and the state have the detail style
+function DetailView({
+  detail,
+  filters,
+}: {
+  detail: string;
+  filters: Filter[];
+}): ReactElement {
+  const i = detail.indexOf('#');
+  if (i < 0) {
+    return (
+      <span className="trace-node-label" style={detailStyle}>
+        <HighlightText filters={filters} text={detail} />
+      </span>
+    );
+  }
+  return (
+    <span className="trace-node-label">
+      <span style={detailStyle}>
+        <HighlightText filters={filters} text={detail.slice(0, i)} />
+      </span>{' '}
+      <FormattedMessage id="trace.kind.inState" />{' '}
+      <span style={detailStyle}>
+        <HighlightText filters={filters} text={detail.slice(i + 1)} />
+      </span>
+    </span>
+  );
+}
 
 const labelStyle: CSSProperties = {
   fontWeight: 600,
