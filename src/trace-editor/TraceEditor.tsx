@@ -12,7 +12,11 @@ import {
   VscodeOption,
   VscodeProgressRing,
   VscodeSingleSelect,
+  VscodeTabHeader,
+  VscodeTabPanel,
+  VscodeTabs,
   VscodeTextfield,
+  VscodeToolbarButton,
 } from '@vscode-elements/react-elements';
 import { setVsCodeApi } from '../shared/webviewApi';
 import type { DependencyGraphs } from '../generated/catala_types';
@@ -500,6 +504,8 @@ function LayoutSlider({
   );
 }
 
+type Tab = { id: number; initialFilter?: string };
+
 function TraceResult({
   runState,
   cwd,
@@ -511,6 +517,24 @@ function TraceResult({
   test?: TraceTest;
   filterRequest: FilterCommand | null;
 }): ReactElement | null {
+  const intl = useIntl();
+  // One id per tab, used as its key so that each tab keeps its own state
+  const [tabs, setTabs] = useState<Tab[]>([{ id: 0 }]);
+  const [selectedTab, setSelectedTab] = useState(0);
+  const addTab = (initialFilter?: string): void => {
+    setTabs((ts) => [
+      ...ts,
+      { id: Math.max(...ts.map((tab) => tab.id)) + 1, initialFilter },
+    ]);
+    setSelectedTab(tabs.length);
+  };
+  // The selected tab stays the same one, or its left neighbour if it is closed
+  const closeTab = (index: number): void => {
+    setTabs((ts) => ts.filter((_, i) => i !== index));
+    setSelectedTab((sel) =>
+      index < sel || (index === sel && sel === tabs.length - 1) ? sel - 1 : sel
+    );
+  };
   switch (runState.status) {
     case 'idle':
       return null;
@@ -531,12 +555,47 @@ function TraceResult({
       );
     case 'success':
       return (
-        <TracePanel
-          trace={runState.trace}
-          cwd={cwd}
-          test={test}
-          filterRequest={filterRequest}
-        />
+        <VscodeTabs
+          selectedIndex={selectedTab}
+          onVscTabsSelect={(e) => setSelectedTab(e.detail.selectedIndex)}
+        >
+          {tabs.map((tab, index) => [
+            <VscodeTabHeader key={`header-${tab.id}`} slot="header">
+              <FormattedMessage id="trace.tab" values={{ index: index + 1 }} />
+              {tabs.length > 1 && (
+                <VscodeToolbarButton
+                  slot="content-after"
+                  icon="close"
+                  label={intl.formatMessage({ id: 'trace.closeTab' })}
+                  onClick={(e) => {
+                    // Do not select the tab being closed
+                    e.stopPropagation();
+                    closeTab(index);
+                  }}
+                />
+              )}
+            </VscodeTabHeader>,
+            <VscodeTabPanel key={`panel-${tab.id}`}>
+              <TracePanel
+                trace={runState.trace}
+                cwd={cwd}
+                test={test}
+                filterRequest={filterRequest}
+                spawnPanel={(filter) => addTab(filter)}
+                initialFilter={tab.initialFilter}
+              />
+            </VscodeTabPanel>,
+          ])}
+          <VscodeToolbarButton
+            slot="header"
+            icon="add"
+            label={intl.formatMessage({ id: 'trace.newTab' })}
+            onClick={(e) => {
+              e.preventDefault();
+              addTab();
+            }}
+          />
+        </VscodeTabs>
       );
   }
 }
