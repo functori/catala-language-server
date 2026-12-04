@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 
 import { VscodeTextfield } from '@vscode-elements/react-elements';
@@ -21,6 +21,8 @@ type FilterArg = {
   setFilters: React.Dispatch<React.SetStateAction<Filter[]>>;
   filterGui: boolean;
   setFilterGui: React.Dispatch<React.SetStateAction<boolean>>;
+  // The display controls, laid out on the last row of the panel
+  children?: ReactNode;
 };
 
 type ScopeFilterArg = {
@@ -88,6 +90,7 @@ export function FilterPanel({
   setFilters,
   filterGui,
   setFilterGui,
+  children,
 }: FilterArg): ReactElement {
   const intl = useIntl();
   // The text being typed: it becomes a pin on Enter.
@@ -199,6 +202,7 @@ export function FilterPanel({
           </div>
         </>
       )}
+      {children}
     </div>
   );
 }
