@@ -12,8 +12,9 @@ import { FilterPins, type Filter } from '../FilterPin';
  * wether the test is a Catala Test Case editor generated test
  */
 type FilterArg = {
-  // The tests whose scopes are offered as scope filters: already filtered by
-  // everything but the scope, so that only the scopes still reachable show.
+  // The tests whose scopes are offered as scope filters: filtered by the
+  // search and the GUI checkbox, so that only the scopes still reachable show.
+  // The state picked on a tile is left out: the scopes stay put when it changes.
   scopeTests: TestMacro[] | undefined;
   filters: Filter[];
   filterScope: string[];
@@ -21,6 +22,8 @@ type FilterArg = {
   setFilters: React.Dispatch<React.SetStateAction<Filter[]>>;
   filterGui: boolean;
   setFilterGui: React.Dispatch<React.SetStateAction<boolean>>;
+  // Called when the filters are reset, for the filters kept outside the panel
+  onReset?: () => void;
 };
 
 type ScopeFilterArg = {
@@ -88,16 +91,18 @@ export function FilterPanel({
   setFilters,
   filterGui,
   setFilterGui,
+  onReset,
 }: FilterArg): ReactElement {
   const intl = useIntl();
   const [filter, setFilter] = useState<string>('');
 
   // Restore the default state: GUI-only checkbox checked, no scope selected,
-  // empty search bar.
+  // empty search bar, and whatever `onReset` clears outside the panel.
   const resetFilters = (): void => {
     setFilterGui(true);
     setFilterScope([]);
     setFilters([]);
+    onReset?.();
   };
 
   const addFilter = (filter: string): void => {

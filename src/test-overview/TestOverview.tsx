@@ -5,7 +5,12 @@ import { type WebviewApi } from 'vscode-webview';
 
 import { AddNewTest, RunAllTests } from './buttons';
 import type { Filter } from '../FilterPin';
-import { matchFilter, noFilter } from './testUtils';
+import {
+  matchFilter,
+  matchState,
+  noFilter,
+  type StateFilter,
+} from './testUtils';
 import { TestsGrid } from './TestsView';
 import { useTests } from './useTests';
 import { Loading, TestStats } from './widgets';
@@ -32,6 +37,7 @@ export default function TestOverview({
   const [filters, setFilters] = useState<Filter[]>([]);
   const [filterScope, setFilterScope] = useState<string[]>([]);
   const [filterGui, setFilterGui] = useState<boolean>(true);
+  const [filterState, setFilterState] = useState<StateFilter>('all');
   const [grid, setGrid] = useState<boolean>(true);
   // The display mode of the tutorial, kept apart from the user's one so that
   // the tutorial never changes it: once the tutorial is over, the page is back
@@ -40,8 +46,10 @@ export default function TestOverview({
   const shownGrid = tuto ? tutoGrid : grid;
   const { tests, reload, onRun, runTests, refresh } = useTests(vscode);
 
-  const filteredTests = tests?.filter((test) =>
-    matchFilter(test, filters, filterScope, filterGui)
+  const filteredTests = tests?.filter(
+    (test) =>
+      matchFilter(test, filters, filterScope, filterGui) &&
+      matchState(test, filterState)
   );
 
   const filteredTestsForScope = tuto
@@ -113,7 +121,8 @@ export default function TestOverview({
             id="runAllTests"
             onRun={() =>
               runTests(
-                noFilter(filters, filterScope, filterGui)
+                noFilter(filters, filterScope, filterGui) &&
+                  filterState === 'all'
                   ? 'all'
                   : filteredTests
               )
@@ -121,7 +130,13 @@ export default function TestOverview({
           />{' '}
         </div>
       </div>
-      {tests !== undefined && <TestStats tests={tests} />}
+      {tests !== undefined && (
+        <TestStats
+          tests={tests}
+          selected={filterState}
+          onSelect={setFilterState}
+        />
+      )}
       <FilterPanel
         scopeTests={filteredTestsForScope}
         setFilterScope={setFilterScope}
@@ -130,6 +145,7 @@ export default function TestOverview({
         setFilterGui={setFilterGui}
         filters={tuto ? samplePins(intl) : filters}
         setFilters={setFilters}
+        onReset={() => setFilterState('all')}
       />
       <div className="select-test-print">
         <FormattedMessage
