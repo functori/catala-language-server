@@ -141,9 +141,9 @@ const stepsCard: Step[] = [
     placement: 'top',
   },
   {
-    id: 'tests_card_open',
-    content: <FormattedMessage id="generalTests.tuto.card.open" />,
-    target: '.test-item .open-gui',
+    id: 'tests_card_file',
+    content: <FormattedMessage id="generalTests.tuto.list.file" />,
+    target: '.test-item .test-file',
     placement: 'top',
   },
   {
@@ -203,12 +203,6 @@ const stepsList: Step[] = [
     id: 'tests_list_run',
     content: <FormattedMessage id="generalTests.tuto.card.run" />,
     target: '.test-list tbody tr .run-icon',
-    placement: 'top',
-  },
-  {
-    id: 'tests_list_open',
-    content: <FormattedMessage id="generalTests.tuto.card.open" />,
-    target: '.test-list tbody tr .open-gui',
     placement: 'top',
   },
 ];

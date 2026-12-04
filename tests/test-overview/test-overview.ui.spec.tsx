@@ -262,7 +262,7 @@ describe('requests to the host', () => {
     const post = panel();
     listed([allowance]);
     fireEvent.click(
-      within(card('Two children')).getByTitle('Open the Catala editor')
+      within(card('Two children')).getByTitle(/^Open the Catala editor/)
     );
     expect(sent(post)).toEqual([
       { kind: 'OpenInTestEditor', value: allowance.filename },
@@ -273,7 +273,9 @@ describe('requests to the host', () => {
     const post = panel();
     listed([tax]);
     fireEvent.click(screen.getByRole('checkbox'));
-    fireEvent.click(within(card('TestTax')).getByTitle('Open the text editor'));
+    fireEvent.click(
+      within(card('TestTax')).getByTitle(/^Open the text editor/)
+    );
     expect(sent(post)).toEqual([
       { kind: 'OpenInTextEditor', value: { value: tax.filename } },
     ]);

@@ -61,7 +61,7 @@ export default function TestOverview({
   });
 
   const listIndex = steps.findIndex(({ id }) => id === 'tests_display_list');
-  const listEndIndex = steps.findIndex(({ id }) => id === 'tests_list_open');
+  const listEndIndex = steps.findIndex(({ id }) => id === 'tests_list_run');
 
   // The list is shown on its own steps only, the cards everywhere else.
   useEffect(() => {

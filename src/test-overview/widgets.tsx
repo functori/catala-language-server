@@ -174,10 +174,16 @@ export function TestPath({
   const cut =
     Math.max(displayed.lastIndexOf('/'), displayed.lastIndexOf('\\')) + 1;
   const name = displayed.slice(cut);
+  const intl = useIntl();
+  // The link is the only way to open the test: its tooltip tells which editor
+  // it opens, then the full path.
+  const opens = isGui(test)
+    ? intl.formatMessage({ id: 'tooltip.openGui' })
+    : intl.formatMessage({ id: 'generalTests.tooltip.openTextEditor' });
   return (
     <a
       href=""
-      title={test.filename}
+      title={`${opens}\n${test.filename}`}
       onClick={(event) => {
         event.preventDefault();
         vscode.postMessage(

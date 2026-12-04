@@ -1,8 +1,8 @@
 import { Fragment, type ReactElement } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 
-import { OpenGUI, OpenTextEditor, RunIcon } from './buttons';
-import { isGui, testDescription, testingScope, testTitle } from './testUtils';
+import { RunIcon } from './buttons';
+import { testDescription, testingScope, testTitle } from './testUtils';
 import type { CardGridArg, TestItemArg, TestMacro } from './types';
 import { SeparationLine, TestDate, TestPath, TestStateIcon } from './widgets';
 import { HighlightText } from '../shared/Highlight';
@@ -67,11 +67,6 @@ function TestItem({ vscode, test, filters, onRun }: TestItemArg): ReactElement {
             />
           )}
         </span>
-        {isGui(test) ? (
-          <OpenGUI vscode={vscode} filename={test.filename} />
-        ) : (
-          <OpenTextEditor vscode={vscode} filename={test.filename} />
-        )}
         <RunIcon className="run-icon" onRun={() => onRun(test.test_id)} />
       </div>
     </div>

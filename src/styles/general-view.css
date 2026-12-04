@@ -339,11 +339,9 @@
   color: var(--vscode-button-secondaryForeground);
 }
 
-/* Icon buttons: reload, open, run. The attribute selector outweighs
+/* Icon buttons: reload, run. The attribute selector outweighs
    codicon.css's rule, loaded after this file. */
 .select-test-print .refresh-box,
-.test-overview .open-gui[class*='codicon-'],
-.test-overview .open-text[class*='codicon-'],
 .test-overview .run-icon[class*='codicon-'] {
   display: inline-flex;
   align-items: center;
@@ -359,8 +357,6 @@
 }
 
 .select-test-print .refresh-box:hover,
-.test-overview .open-gui:hover,
-.test-overview .open-text:hover,
 .test-overview .run-icon:hover {
   background-color: var(--ov-hover);
 }

@@ -9,10 +9,9 @@ import {
 } from 'react';
 import { FormattedMessage } from 'react-intl';
 
-import { OpenGUI, OpenTextEditor, RunIcon } from './buttons';
+import { RunIcon } from './buttons';
 import {
   hasFailure,
-  isGui,
   testDescription,
   testingScope,
   testTitle,
@@ -143,18 +142,11 @@ function TestLine({ vscode, test, filters, onRun }: TestItemArg): ReactElement {
       <td>
         <RunIcon className="run-icon" onRun={() => onRun(test.test_id)} />
       </td>
-      <td>
-        {isGui(test) ? (
-          <OpenGUI vscode={vscode} filename={test.filename} />
-        ) : (
-          <OpenTextEditor vscode={vscode} filename={test.filename} />
-        )}
-      </td>
     </tr>
   );
 }
 
-function HeaderLine({ gui }: { gui: boolean }): ReactElement {
+function HeaderLine(): ReactElement {
   return (
     <thead>
       <tr>
@@ -196,11 +188,6 @@ function HeaderLine({ gui }: { gui: boolean }): ReactElement {
         </td>
         <td>
           <RunIcon onRun={() => {}} />
-        </td>
-        <td>
-          <FormattedMessage
-            id={gui ? 'generalTests.header.gui' : 'generalTests.header.editor'}
-          />
         </td>
       </tr>
     </thead>
@@ -253,7 +240,7 @@ export function TestList({
           <Fragment key={testedScope}>
             <h1>{testedScope}</h1>
             <table className="test-list">
-              <HeaderLine gui={true} />
+              <HeaderLine />
               <tbody>
                 {tests.map((test) => (
                   <TestLine
@@ -278,7 +265,7 @@ export function TestList({
             />
           </h1>
           <table className="test-list">
-            <HeaderLine gui={false} />
+            <HeaderLine />
             <tbody>
               {not_gui.map((test) => {
                 return (
