@@ -143,7 +143,7 @@
   "generalTests.header.scope": "Champ d'application",
   "generalTests.header.description": "Description",
   "generalTests.header.lastTestDate": "Date du dernier test",
-  "generalTests.header.testResult": "Résultat du test",
+  "generalTests.header.testResult": "Résultat",
   "generalTests.associatedTests": "{count} tests associés",
   "generalTests.otherTests": "Autres tests",
   "generalTests.noTestsFound": "Aucun test trouvé",

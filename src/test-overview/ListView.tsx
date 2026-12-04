@@ -183,7 +183,7 @@ function HeaderLine(): ReactElement {
         <td>
           <FormattedMessage
             id="generalTests.header.testResult"
-            defaultMessage="Résultat du test"
+            defaultMessage="Résultat"
           />
         </td>
         <td>
