@@ -38,14 +38,7 @@ function ScopeFilter({
   let filteredScope = scopesFromTests(tests ?? []);
   return (
     <div id="scopePins" className="pins">
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 1,
-          textAlign: 'center',
-        }}
-      >
+      <div className="pins-list">
         {filteredScope.length == 0 ? (
           <span className="no-scope">
             <FormattedMessage

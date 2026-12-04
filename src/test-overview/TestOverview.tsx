@@ -8,7 +8,7 @@ import type { Filter } from '../FilterPin';
 import { matchFilter, noFilter } from './testUtils';
 import { TestsGrid } from './TestsView';
 import { useTests } from './useTests';
-import { Loading } from './widgets';
+import { Loading, TestStats } from './widgets';
 import { FilterPanel } from './Filter';
 import {
   HelpButton,
@@ -81,7 +81,7 @@ export default function TestOverview({
   }, [on]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+    <div className="test-overview">
       {Tour}
       {state.status === 'running' && (
         <TutoMenu
@@ -90,18 +90,23 @@ export default function TestOverview({
           chapters={tutoChapters(intl)}
         />
       )}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          flexDirection: 'row',
-        }}
-      >
-        <FormattedMessage
-          id="generalTests.title"
-          defaultMessage="Ensemble des tests"
-          children={(msg) => <h1>{msg}</h1>}
-        />
+      <div className="test-overview-header">
+        <div>
+          <FormattedMessage
+            id="generalTests.title"
+            defaultMessage="Ensemble des tests"
+            children={(msg) => <h1>{msg}</h1>}
+          />
+          {tests !== undefined && filteredTests !== undefined && (
+            <span className="tests-shown">
+              <FormattedMessage
+                id="generalTests.shown"
+                defaultMessage="{shown} tests affichés sur {total}"
+                values={{ shown: filteredTests.length, total: tests.length }}
+              />
+            </span>
+          )}
+        </div>
         <div className="tests-button">
           <AddNewTest id="addTest" vscode={vscode} />
           <RunAllTests
@@ -116,6 +121,7 @@ export default function TestOverview({
           />{' '}
         </div>
       </div>
+      {tests !== undefined && <TestStats tests={tests} />}
       <FilterPanel
         scopeTests={filteredTestsForScope}
         setFilterScope={setFilterScope}
@@ -131,10 +137,7 @@ export default function TestOverview({
           defaultMessage="Affichage :"
           children={(msg) => <h3>{msg}</h3>}
         />
-        <div
-          id="displayMode"
-          style={{ display: 'flex', alignItems: 'center', gap: '2em' }}
-        >
+        <div id="displayMode">
           <div
             id="displayCard"
             className={`pp-button ${shownGrid ? 'selected' : ''}`}

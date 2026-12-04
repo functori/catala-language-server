@@ -27,6 +27,10 @@ function TestItem({ vscode, test, filters, onRun }: TestItemArg): ReactElement {
         >
           <HighlightText filters={filters} text={testTitle(test)} />
         </b>
+        <TestStateIcon
+          loading={test.loading}
+          success={test.last_run?.success}
+        />
         <span className="test-file">
           <TestPath vscode={vscode} test={test} filters={filters} />
         </span>
@@ -42,10 +46,6 @@ function TestItem({ vscode, test, filters, onRun }: TestItemArg): ReactElement {
       </span>
       <SeparationLine />
       <div className="footer">
-        <TestStateIcon
-          loading={test.loading}
-          success={test.last_run?.success}
-        />
         <span
           className="test-date"
           title={intl.formatMessage({
@@ -53,6 +53,7 @@ function TestItem({ vscode, test, filters, onRun }: TestItemArg): ReactElement {
             defaultMessage: 'Date du dernier test',
           })}
         >
+          <span className="codicon codicon-history" />
           {test.last_run !== undefined ? (
             <FormattedMessage
               id="generalTests.testedOn"
