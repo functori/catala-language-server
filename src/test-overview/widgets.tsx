@@ -73,7 +73,7 @@ export function TestStateIcon({
             id: 'generalTests.tooltip.stateFailed',
             defaultMessage: 'Test échoué',
           })}
-          className="test-state failed wrong-icon"
+          className="test-state failed"
         >
           <span className="codicon codicon-error" />
           <FormattedMessage

@@ -1,7 +1,7 @@
-/* Overview of the tests ("All tests").
-   Every colour comes from the theme of VS Code: the page follows a light, a
-   dark or a high contrast theme without a rule of its own. The few values the
-   page shares are named here once. */
+/* Overview of the tests ("All tests"); `--ov-*` are its own variables.
+   The colours come from the theme of VS Code, so that the page follows a
+   light, a dark or a high contrast theme; a literal colour is only ever the
+   fallback of a variable a theme may leave unset. */
 .test-overview {
   /* Drawn from the text colour rather than from a border colour of the theme:
      those are often a shade away from the background, or not set at all, and
@@ -36,6 +36,22 @@
   line-height: 1.4;
 }
 
+/* The default green and red of the test states are those of the dark themes,
+   too pale to be read as text on a light background: darkened with the text
+   colour. */
+.vscode-light .test-overview {
+  --ov-passed: color-mix(
+    in srgb,
+    var(--vscode-testing-iconPassed, #73c991) 45%,
+    var(--vscode-foreground)
+  );
+  --ov-failed: color-mix(
+    in srgb,
+    var(--vscode-testing-iconFailed, #f14c4c) 70%,
+    var(--vscode-foreground)
+  );
+}
+
 /* Header: title and count on the left, actions on the right */
 
 .test-overview-header {
@@ -45,7 +61,7 @@
   gap: 12px;
 }
 
-.test-overview-header h1 {
+.test-overview .test-overview-header h1 {
   margin: 0;
   font-size: 20px;
   font-weight: 600;
@@ -82,7 +98,7 @@
 /* Buttons. Outlined by default; `primary` is the one action of the page that
    carries the accent colour of the theme. */
 
-.vscode-button {
+.test-overview .vscode-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -98,17 +114,17 @@
   transition: background-color 80ms ease-out;
 }
 
-.vscode-button:hover {
+.test-overview .vscode-button:hover {
   background-color: var(--ov-hover);
 }
 
-.vscode-button.primary {
+.test-overview .vscode-button.primary {
   border-color: var(--vscode-button-border, transparent);
   background-color: var(--vscode-button-background);
   color: var(--vscode-button-foreground);
 }
 
-.vscode-button.primary:hover {
+.test-overview .vscode-button.primary:hover {
   background-color: var(--vscode-button-hoverBackground);
 }
 
@@ -163,9 +179,16 @@
   gap: 10px 16px;
 }
 
-/* The title of the panel says nothing the fields do not */
+/* The title of the panel says nothing the fields do not: out of sight, still
+   read by a screen reader */
 .filter-title h2 {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .filter-title {
@@ -228,12 +251,16 @@
 
 .scope-title {
   display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 3px 10px;
   border: 1px solid var(--ov-border);
-  border-radius: 999px;
+  /* a pill on one line, still a rounded box when a long scope wraps */
+  border-radius: 12px;
   background-color: transparent;
   color: var(--vscode-foreground);
   font-size: 12px;
+  overflow-wrap: anywhere;
   cursor: pointer;
   user-select: none;
   transition: background-color 80ms ease-out;
@@ -258,14 +285,14 @@
   font-size: 12px;
 }
 
-.vscode-button.reset-filters {
+.test-overview .vscode-button.reset-filters {
   padding: 4px 8px;
   border-color: transparent;
   color: var(--ov-muted);
   font-size: 12px;
 }
 
-.vscode-button.reset-filters:hover {
+.test-overview .vscode-button.reset-filters:hover {
   color: var(--vscode-foreground);
 }
 
@@ -353,7 +380,11 @@
 .test-state {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
+  box-sizing: border-box;
+  /* as wide whatever the state: a test that starts running moves nothing */
+  min-width: 8em;
   padding: 2px 8px;
   border-radius: 999px;
   background-color: color-mix(in srgb, currentColor 14%, transparent);
@@ -380,7 +411,7 @@
 
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -393,6 +424,13 @@
 
 .scope-grid h2 {
   margin: 0;
+}
+
+/* Too narrow for two columns: the scope goes above its cards */
+@media (max-width: 640px) {
+  .scope-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .card-cell {
@@ -531,8 +569,8 @@
   background-color: var(--vscode-list-hoverBackground);
 }
 
-/* Title and scope: `anywhere` would otherwise let the table squeeze them
-   down to a letter per line */
+/* Title and scope, by their place in the columns of ListView: `anywhere`
+   would otherwise let the table squeeze them down to a letter per line */
 .test-list tbody td:nth-child(2),
 .test-list tbody td:nth-child(3) {
   min-width: 12ch;
