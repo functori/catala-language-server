@@ -38,14 +38,7 @@ function ScopeFilter({
   let filteredScope = scopesFromTests(tests ?? []);
   return (
     <div className="pins">
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 1,
-          textAlign: 'center',
-        }}
-      >
+      <div className="pins-list">
         {filteredScope.length == 0 ? (
           <span className="no-scope">
             <FormattedMessage
@@ -149,26 +142,26 @@ export function FilterPanel({
         <Loading size="small" />
       ) : (
         <>
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <div>
-              <input
-                type="checkbox"
-                checked={filterGui}
-                onChange={(event) => setFilterGui(event.target.checked)}
-              />
-              <FormattedMessage
-                id="generalTests.guiOnly"
-                defaultMessage="Tests GUI uniquement"
-              />
-            </div>
+          <div className="filter-gui">
+            <input
+              type="checkbox"
+              checked={filterGui}
+              onChange={(event) => setFilterGui(event.target.checked)}
+            />
+            <FormattedMessage
+              id="generalTests.guiOnly"
+              defaultMessage="Tests GUI uniquement"
+            />
           </div>
           <ScopeFilter
             tests={scopeTests}
             filterScope={filterScope}
             setFilterScope={setFilterScope}
           />
-          <div style={{ marginLeft: 'auto', minWidth: 0 }}>
-            <FilterPins filters={filters} setFilters={setFilters} />
+          <div className="filter-search">
+            {/* The tutorial targets this wrapper rather than the field: the
+                field is zoomed, which throws off the measures the spotlight
+                is drawn from. */}
             <VscodeTextfield
               className="search-bar"
               value={filter}
@@ -189,7 +182,7 @@ export function FilterPanel({
             >
               <span className="codicon codicon-search" slot="content-before" />
               <span
-                className="codicon codicon-add"
+                className="codicon codicon-save"
                 slot="content-after"
                 style={{ cursor: 'pointer' }}
                 title={intl.formatMessage({
@@ -202,6 +195,7 @@ export function FilterPanel({
                 }}
               />
             </VscodeTextfield>
+            <FilterPins filters={filters} setFilters={setFilters} />
           </div>
         </>
       )}
