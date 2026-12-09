@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 
 import { VscodeTextfield } from '@vscode-elements/react-elements';
@@ -12,8 +12,9 @@ import { Loading } from './widgets';
  * wether the test is a Catala Test Case editor generated test
  */
 type FilterArg = {
-  // The tests whose scopes are offered as scope filters: already filtered by
-  // everything but the scope, so that only the scopes still reachable show.
+  // The tests whose scopes are offered as scope filters: filtered by the
+  // search and the GUI checkbox, so that only the scopes still reachable show.
+  // The state picked on a tile is left out: the scopes stay put when it changes.
   scopeTests: TestMacro[] | undefined;
   filters: Filter[];
   filterScope: string[];
@@ -21,6 +22,10 @@ type FilterArg = {
   setFilters: React.Dispatch<React.SetStateAction<Filter[]>>;
   filterGui: boolean;
   setFilterGui: React.Dispatch<React.SetStateAction<boolean>>;
+  // The display controls, laid out on the last row of the panel
+  children?: ReactNode;
+  // Called when the filters are reset, for the filters kept outside the panel
+  onReset?: () => void;
 };
 
 type ScopeFilterArg = {
@@ -38,14 +43,7 @@ function ScopeFilter({
   let filteredScope = scopesFromTests(tests ?? []);
   return (
     <div className="pins">
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 1,
-          textAlign: 'center',
-        }}
-      >
+      <div className="pins-list">
         {filteredScope.length == 0 ? (
           <span className="no-scope">
             <FormattedMessage
@@ -95,16 +93,19 @@ export function FilterPanel({
   setFilters,
   filterGui,
   setFilterGui,
+  children,
+  onReset,
 }: FilterArg): ReactElement {
   const intl = useIntl();
   // The text being typed: it becomes a pin on Enter.
   const [filter, setFilter] = useState<string>('');
   // Restore the default state: GUI-only checkbox checked, no scope selected,
-  // no pin.
+  // empty search bar, and whatever `onReset` clears outside the panel.
   const resetFilters = (): void => {
     setFilterGui(true);
     setFilterScope([]);
     setFilters([]);
+    onReset?.();
   };
 
   // Turn the typed text into an `include` pin, unless it is blank or already
@@ -149,26 +150,26 @@ export function FilterPanel({
         <Loading size="small" />
       ) : (
         <>
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <div>
-              <input
-                type="checkbox"
-                checked={filterGui}
-                onChange={(event) => setFilterGui(event.target.checked)}
-              />
-              <FormattedMessage
-                id="generalTests.guiOnly"
-                defaultMessage="Tests GUI uniquement"
-              />
-            </div>
+          <div className="filter-gui">
+            <input
+              type="checkbox"
+              checked={filterGui}
+              onChange={(event) => setFilterGui(event.target.checked)}
+            />
+            <FormattedMessage
+              id="generalTests.guiOnly"
+              defaultMessage="Tests GUI uniquement"
+            />
           </div>
           <ScopeFilter
             tests={scopeTests}
             filterScope={filterScope}
             setFilterScope={setFilterScope}
           />
-          <div style={{ marginLeft: 'auto', minWidth: 0 }}>
-            <FilterPins filters={filters} setFilters={setFilters} />
+          <div className="filter-search">
+            {/* The tutorial targets this wrapper rather than the field: the
+                field is zoomed, which throws off the measures the spotlight
+                is drawn from. */}
             <VscodeTextfield
               className="search-bar"
               value={filter}
@@ -189,7 +190,7 @@ export function FilterPanel({
             >
               <span className="codicon codicon-search" slot="content-before" />
               <span
-                className="codicon codicon-add"
+                className="codicon codicon-save"
                 slot="content-after"
                 style={{ cursor: 'pointer' }}
                 title={intl.formatMessage({
@@ -202,9 +203,11 @@ export function FilterPanel({
                 }}
               />
             </VscodeTextfield>
+            <FilterPins filters={filters} setFilters={setFilters} />
           </div>
         </>
       )}
+      {children}
     </div>
   );
 }

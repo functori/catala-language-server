@@ -122,7 +122,7 @@ function pin(text: string): void {
 /** The pins of the search box, by their text. */
 const pins = (text: string): HTMLElement[] =>
   Array.from(
-    document.querySelectorAll<HTMLElement>('#filter-pins > span')
+    document.querySelectorAll<HTMLElement>('.filter-pins > span')
   ).filter((e) => e.textContent == text);
 
 /** The card of the test of that title. */
@@ -293,6 +293,21 @@ describe('runs', () => {
     ]);
   });
 
+  it('a tile shows the tests in its state, and "Run tests" runs those', () => {
+    const post = panel();
+    listed([allowance, pension]);
+    hostSends(result(allowance, true));
+    hostSends(result(pension, false));
+    fireEvent.click(screen.getByRole('button', { name: /^Failed/ }));
+    expect(cardTitles()).toEqual(['Early retirement']);
+    fireEvent.click(screen.getByText('Run tests'));
+    expect(sent(post)).toEqual([
+      { kind: 'RunTests', value: [pension.test_id] },
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /^Total/ }));
+    expect(cardTitles()).toHaveLength(2);
+  });
+
   it('"Run tests" asks for every test when no filter is on', () => {
     const post = panel();
     listed([allowance, tax]);
@@ -335,7 +350,7 @@ describe('requests to the host', () => {
     const post = panel();
     listed([allowance]);
     fireEvent.click(
-      within(card('Two children')).getByTitle('Open the Catala editor')
+      within(card('Two children')).getByTitle(/^Open the Catala editor/)
     );
     expect(sent(post)).toEqual([
       { kind: 'OpenInTestEditor', value: allowance.filename },
@@ -346,7 +361,9 @@ describe('requests to the host', () => {
     const post = panel();
     listed([tax]);
     fireEvent.click(screen.getByRole('checkbox'));
-    fireEvent.click(within(card('TestTax')).getByTitle('Open the text editor'));
+    fireEvent.click(
+      within(card('TestTax')).getByTitle(/^Open the text editor/)
+    );
     expect(sent(post)).toEqual([
       { kind: 'OpenInTextEditor', value: { value: tax.filename } },
     ]);

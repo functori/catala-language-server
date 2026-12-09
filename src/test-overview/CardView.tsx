@@ -1,16 +1,10 @@
 import { Fragment, type ReactElement } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 
-import { OpenGUI, OpenTextEditor, RunIcon } from './buttons';
-import {
-  isGui,
-  testDescription,
-  testFileName,
-  testingScope,
-  testTitle,
-} from './testUtils';
+import { RunIcon } from './buttons';
+import { testDescription, testingScope, testTitle } from './testUtils';
 import type { CardGridArg, TestItemArg, TestMacro } from './types';
-import { SeparationLine, TestDate, TestStateIcon } from './widgets';
+import { SeparationLine, TestDate, TestPath, TestStateIcon } from './widgets';
 import { HighlightText } from '../shared/Highlight';
 
 /**
@@ -33,31 +27,27 @@ function TestItem({ vscode, test, filters, onRun }: TestItemArg): ReactElement {
         >
           <HighlightText filters={filters} text={testTitle(test)} />
         </b>
-        <span className="test-file" title={test.filename}>
-          <HighlightText filters={filters} text={testFileName(test)} />
-        </span>
-      </div>
-      <span
-        className="test-descr"
-        title={intl.formatMessage({
-          id: 'generalTests.header.description',
-          defaultMessage: 'Description',
-        })}
-      >
-        <HighlightText filters={filters} text={testDescription(test)} />
-      </span>
-      <SeparationLine />
-      <div className="footer">
         <TestStateIcon
           loading={test.loading}
           success={test.last_run?.success}
         />
+        <span className="test-file">
+          <TestPath vscode={vscode} test={test} filters={filters} />
+        </span>
+      </div>
+      <span className="test-descr" title={testDescription(test)}>
+        <HighlightText filters={filters} text={testDescription(test)} />
+      </span>
+      <SeparationLine />
+      <div className="footer">
         <span
+          className="test-date"
           title={intl.formatMessage({
             id: 'generalTests.header.lastTestDate',
             defaultMessage: 'Date du dernier test',
           })}
         >
+          <span className="codicon codicon-history" />
           {test.last_run !== undefined ? (
             <FormattedMessage
               id="generalTests.testedOn"
@@ -71,11 +61,6 @@ function TestItem({ vscode, test, filters, onRun }: TestItemArg): ReactElement {
             />
           )}
         </span>
-        {isGui(test) ? (
-          <OpenGUI vscode={vscode} filename={test.filename} />
-        ) : (
-          <OpenTextEditor vscode={vscode} filename={test.filename} />
-        )}
         <RunIcon className="run-icon" onRun={() => onRun(test.test_id)} />
       </div>
     </div>
@@ -86,8 +71,8 @@ export function CardGrid({
   vscode,
   tests,
   filteredScope,
-  filters,
   onRun,
+  filters,
 }: CardGridArg): ReactElement {
   let gridTests = new Map<string, TestMacro[]>();
   if (filteredScope.length != 0) {
@@ -118,8 +103,8 @@ export function CardGrid({
                   <TestItem
                     vscode={vscode}
                     test={elt}
-                    filters={filters}
                     onRun={onRun}
+                    filters={filters}
                   />
                 </div>
               ))}
@@ -136,8 +121,8 @@ export function CardGrid({
             <TestItem
               vscode={vscode}
               test={elt}
-              filters={filters}
               onRun={onRun}
+              filters={filters}
             />
           </div>
         ))}
