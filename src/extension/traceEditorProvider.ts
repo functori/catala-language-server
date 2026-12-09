@@ -203,6 +203,7 @@ export class TraceEditorProvider implements vscode.CustomTextEditorProvider {
       if (!client) return [];
       const entrypoints = await listEntrypoints(client, {
         only: [{ kind: 'Test' }, { kind: 'GUI' }, { kind: 'NoInputScope' }],
+        path: file,
         for_editor: { kind: 'TestEditor' },
         no_variables: true,
       });
