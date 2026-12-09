@@ -2,8 +2,12 @@ import {
   type CSSProperties,
   type MouseEvent,
   type ReactElement,
+  type ReactNode,
+  type Dispatch,
+  type SetStateAction,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 import type { JsonValue } from '../shared/util_client';
@@ -33,9 +37,9 @@ import {
   elementCodeSpan,
   formatTraceValue,
   groupByRole,
+  elementMatchState,
+  expectedValue,
   inlineTraceValue,
-  stepPath,
-  nodeMatchState,
   posText,
   roleColor,
   scopeVarGroupLabel,
@@ -48,10 +52,10 @@ import {
 import {
   CwdContext,
   DependenciesContext,
+  EditContext,
   ExpandContext,
   ExpectedContext,
   FilterKindContext,
-  IndexContext,
   TutoContext,
 } from './traceContexts';
 import { FormattedMessage, useIntl } from 'react-intl';
@@ -223,27 +227,65 @@ function isCondition(kind: TraceKind): boolean {
   return kind.kind == 'match_condition' || kind.kind == 'branch_condition';
 }
 
+function useExpanded(
+  defaultExpanded: boolean,
+  filters: Filter[],
+  hasMismatch: boolean
+): [boolean, Dispatch<SetStateAction<boolean>>] {
+  const expandCmd = useContext(ExpandContext);
+  const filterKind = useContext(FilterKindContext);
+  const filterKey = filters.map((f) => `${f.option}:${f.filter}`).join('\n');
+  const include = filters.some((f) => f.option == 'include');
+  const [expanded, setExpanded] = useState(
+    () =>
+      hasMismatch ||
+      (expandCmd != null ? expandCmd.open : include || defaultExpanded)
+  );
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (mounted.current) {
+      setExpanded(include || defaultExpanded);
+    }
+  }, [filterKey, filterKind, defaultExpanded]);
+  useEffect(() => {
+    if (mounted.current && expandCmd != null) {
+      setExpanded(expandCmd.open);
+    }
+  }, [expandCmd]);
+  useEffect(() => {
+    if (mounted.current && hasMismatch) {
+      setExpanded(true);
+    }
+  }, [hasMismatch]);
+  useEffect(() => {
+    mounted.current = true;
+    return (): void => {
+      mounted.current = false;
+    };
+  }, []);
+  return [expanded, setExpanded];
+}
+
 // -- Components ---------------------------------------------------------------
 
 export default function TraceNode({
   te,
   depth,
+  level,
   filters,
-  prefix,
-  tested_scope,
   frames,
   addFilter,
   expand,
 }: {
   te: TraceElement;
   depth: number;
+  level: number;
   filters: Filter[];
-  prefix: string;
-  tested_scope?: string;
   frames: DependencyFrame[];
   addFilter: AddFilter;
   expand?: boolean;
 }): ReactElement | null {
+  const edits = useContext(EditContext);
   const [showValue, setShowValue] = useState(false);
   const [showCode, setShowCode] = useState(false);
   const [showConsequence, setShowConsequence] = useState(false);
@@ -253,35 +295,15 @@ export default function TraceNode({
   const cwd = useContext(CwdContext);
 
   const filtering = filters.length > 0;
-  const filterKey = filters.map((f) => `${f.option}:${f.filter}`).join('\n');
   const expected = useContext(ExpectedContext);
-  const stepIndices = useContext(IndexContext);
   const filterKind = useContext(FilterKindContext);
   const intl = useIntl();
-  const defaultExpanded = depth < 2 || expand == true;
-  const [expanded, setExpanded] = useState(defaultExpanded);
-  useEffect(() => {
-    setExpanded(
-      filters.some((f) => f.option == 'include') ? true : defaultExpanded
-    );
-  }, [filterKey, filterKind, defaultExpanded, filtering]);
-  const expandCmd = useContext(ExpandContext);
-  useEffect(() => {
-    if (expandCmd != null) {
-      setExpanded(expandCmd.open);
-    }
-  }, [expandCmd]);
-  const step = stepPath(te, { prefix, testedScope: tested_scope }, stepIndices);
-  const childPrefix = step.prefix;
-  const testedScope = step.testedScope;
-  const hasMismatch =
-    expected !== null && subtreeHasMismatch(te, step, expected, stepIndices);
-  useEffect(() => {
-    if (hasMismatch) {
-      setExpanded(true);
-    }
-  }, [hasMismatch]);
-  const open = expanded;
+  const hasMismatch = expected !== null && subtreeHasMismatch(te, expected);
+  const [open, setExpanded] = useExpanded(
+    depth < 2 || expand == true,
+    filters,
+    hasMismatch
+  );
   const hidden = filtering && !subtreeMatches(te, filters, intl, filterKind);
   const described: Described = describeNode(te, intl);
   const snippetPos =
@@ -305,19 +327,9 @@ export default function TraceNode({
   const [childFilters] = filtering
     ? filterMatches(te, filters, intl, filterKind)
     : [[]];
-  let matchClass: string | undefined;
-  if (
-    expected &&
-    tested_scope === undefined &&
-    te.value !== undefined &&
-    (te.element.kind === 'scope_var' || te.element.kind === 'local_var') &&
-    typeof te.element.name === 'string'
-  ) {
-    const state = nodeMatchState(expected, step.prefix, te.value);
-    if (state !== undefined) {
-      matchClass = state === 'mismatch' ? 'failedMatch' : 'successMatch';
-    }
-  }
+  const state = expected !== null ? elementMatchState(expected, te) : undefined;
+  const expectedOfRow =
+    expected !== null ? expectedValue(expected, te) : undefined;
   // The kind of a scope variable: the targets of steps of the tutorial.
   const kind =
     te.element.kind === 'scope_var' ? described.className : undefined;
@@ -353,10 +365,18 @@ export default function TraceNode({
     dependencies.length > 0,
     consPos !== undefined,
   ].filter(Boolean).length;
+  const editTarget = edits?.targets.get(te);
+  const rowTitle = [described.label, described.detail]
+    .filter((s) => s !== undefined && s !== '')
+    .join(' ');
   return (
-    <li style={liStyle}>
+    <li style={contentsStyle}>
       <div
-        className={[kind, matchClass].filter(Boolean).join(' ') || undefined}
+        className={
+          ['trace-row', kind, state === 'mismatch' ? 'failedMatch' : undefined]
+            .filter(Boolean)
+            .join(' ') || undefined
+        }
         style={{
           ...rowStyle,
           cursor: expandable ? 'pointer' : 'default',
@@ -365,110 +385,158 @@ export default function TraceNode({
           expandable && !isSelectingText() && setExpanded((e) => !e)
         }
       >
-        {expandable ? (
-          <span
-            className={`codicon codicon-chevron-${open ? 'down' : 'right'}`}
-            style={chevronStyle}
-          />
-        ) : (
-          <span style={chevronStyle} />
-        )}
-        <span style={{ ...symbolStyle, color: accentColor }}>
-          {described.symbol}
-        </span>
-        {described.label && (
-          <span style={{ ...labelStyle, color: accentColor }}>
-            <HighlightText filters={filters} text={described.label} />
-          </span>
-        )}
-        {shortCode !== undefined &&
-          snippetPos &&
-          te.element.kind == 'branch_condition' && (
-            <CodeView code={shortCode} pos={snippetPos} filters={filters} />
-          )}
-        {codePill && te.element.kind == 'branch_condition' && (
-          <Pill
-            labelId="trace.code"
-            active={showCode}
-            onToggle={() => setShowCode((v) => !v)}
-          />
-        )}
-        {described.detail && (
-          <DetailView detail={described.detail} filters={filters} />
-        )}
-        <ValueView
-          te={te}
-          described={described}
-          filters={filters}
-          onOpenValue={
-            containerValue !== undefined
-              ? (): void => setShowValue((v) => !v)
-              : undefined
-          }
-        />{' '}
-        {shortCode !== undefined &&
-          snippetPos &&
-          te.element.kind != 'branch_condition' && (
-            <CodeView code={shortCode} pos={snippetPos} filters={filters} />
-          )}
-        <span style={pillsStyle}>
-          {conditionsCount > 1 && (
-            <PillsToggle
-              open={showPills}
-              onToggle={() => {
-                // Folding the pills closes what they had opened.
-                if (showPills) {
-                  setShowValue(false);
-                  setShowCode(false);
-                  setShowDependencies(false);
-                  setShowConsequence(false);
-                }
-                setShowPills(!showPills);
-              }}
+        <div
+          style={{ ...treeCellStyle, ...indentStyle(level) }}
+          title={rowTitle}
+        >
+          {expandable ? (
+            <span
+              className={`codicon codicon-chevron-${open ? 'down' : 'right'}`}
+              style={chevronStyle}
             />
+          ) : (
+            <span style={chevronStyle} />
           )}
-          {/* Kept in the page when folded, for the tutorial to find them. */}
-          {(conditionsCount == 1 || showPills) && (
-            <span style={pillListStyle}>
-              {containerValue !== undefined && (
-                <Pill
-                  labelId="trace.value"
-                  active={showValue}
-                  onToggle={() => setShowValue((v) => !v)}
-                />
-              )}
-              {codePill && te.element.kind != 'branch_condition' && (
-                <Pill
-                  labelId="trace.code"
-                  active={showCode}
-                  onToggle={() => setShowCode((v) => !v)}
-                />
-              )}
-              {dependencies.length > 0 && (
-                <Pill
-                  labelId="trace.dependencies"
-                  active={showDependencies}
-                  onToggle={() => setShowDependencies((v) => !v)}
-                />
-              )}
-              {consPos && (
-                <Pill
-                  labelId="trace.consequence"
-                  active={showConsequence}
-                  onToggle={() => setShowConsequence((v) => !v)}
-                />
-              )}
+          <span style={{ ...symbolStyle, color: accentColor }}>
+            {described.symbol}
+          </span>
+          {described.label && (
+            <span style={{ ...labelStyle, color: accentColor }}>
+              <HighlightText filters={filters} text={described.label} />
             </span>
           )}
-        </span>
+          {shortCode !== undefined &&
+            snippetPos &&
+            te.element.kind == 'branch_condition' && (
+              <CodeView code={shortCode} pos={snippetPos} filters={filters} />
+            )}
+          {codePill && te.element.kind == 'branch_condition' && (
+            <Pill
+              labelId="trace.code"
+              active={showCode}
+              onToggle={() => setShowCode((v) => !v)}
+            />
+          )}
+          {described.detail && (
+            <DetailView detail={described.detail} filters={filters} />
+          )}
+          <ExceptionStatus te={te} />
+          {shortCode !== undefined &&
+            snippetPos &&
+            te.element.kind != 'branch_condition' && (
+              <CodeView code={shortCode} pos={snippetPos} filters={filters} />
+            )}
+          <span style={pillsStyle}>
+            {conditionsCount > 1 && (
+              <PillsToggle
+                open={showPills}
+                onToggle={() => {
+                  // Folding the pills closes what they had opened.
+                  if (showPills) {
+                    setShowValue(false);
+                    setShowCode(false);
+                    setShowDependencies(false);
+                    setShowConsequence(false);
+                  }
+                  setShowPills(!showPills);
+                }}
+              />
+            )}
+            {/* Kept in the page when folded, for the tutorial to find them. */}
+            {(conditionsCount == 1 || showPills) && (
+              <span style={pillListStyle}>
+                {containerValue !== undefined && (
+                  <Pill
+                    labelId="trace.value"
+                    active={showValue}
+                    onToggle={() => setShowValue((v) => !v)}
+                  />
+                )}
+                {codePill && te.element.kind != 'branch_condition' && (
+                  <Pill
+                    labelId="trace.code"
+                    active={showCode}
+                    onToggle={() => setShowCode((v) => !v)}
+                  />
+                )}
+                {dependencies.length > 0 && (
+                  <Pill
+                    labelId="trace.dependencies"
+                    active={showDependencies}
+                    onToggle={() => setShowDependencies((v) => !v)}
+                  />
+                )}
+                {consPos && (
+                  <Pill
+                    labelId="trace.consequence"
+                    active={showConsequence}
+                    onToggle={() => setShowConsequence((v) => !v)}
+                  />
+                )}
+              </span>
+            )}
+          </span>
+        </div>
+        {expected !== null && (
+          <div className="trace-data-expected" style={columnCellStyle}>
+            {expectedOfRow !== undefined && (
+              <ValueText
+                value={expectedOfRow}
+                filters={filters}
+                addFilter={addFilter}
+              />
+            )}
+          </div>
+        )}
+        <div
+          className={
+            state === 'match'
+              ? 'trace-data-value successMatch'
+              : 'trace-data-value'
+          }
+          style={columnCellStyle}
+        >
+          {described.showsValue &&
+            te.element.kind !== 'exception' &&
+            te.value !== undefined && (
+              <ValueText
+                value={te.value}
+                filters={filters}
+                addFilter={addFilter}
+                onOpen={
+                  containerValue !== undefined
+                    ? (): void => setShowValue((v) => !v)
+                    : undefined
+                }
+              />
+            )}
+        </div>
+        {expected !== null && (
+          <div style={editCellStyle}>
+            {editTarget !== undefined && edits !== null && (
+              <span
+                className="codicon codicon-edit trace-data-edit"
+                style={{ cursor: 'pointer' }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const message: TraceUpMessage = {
+                    kind: 'updateData',
+                    value: [edits.testing_scope, editTarget],
+                  };
+                  getVsCodeApi().postMessage(message);
+                }}
+              />
+            )}
+          </div>
+        )}
       </div>
       {showValue && containerValue !== undefined && (
-        <div style={openContentStyle}>
+        <BoxRow level={level}>
           <pre style={containerValueStyle}>{containerValue}</pre>
-        </div>
+        </BoxRow>
       )}
       {showDependencies && dependencies.length > 0 && (
-        <div style={openContentStyle}>
+        <BoxRow level={level}>
           {/* Pointed at by the tutorial. */}
           <div data-dependencies style={dependencyListStyle}>
             {dependencies.map((d) => {
@@ -502,50 +570,50 @@ export default function TraceNode({
               );
             })}
           </div>
-        </div>
+        </BoxRow>
       )}
       {showCode && codePill && snippetPos && (
-        <div style={openContentStyle}>
+        <BoxRow level={level}>
           <LocationSnippet
             pos={snippetPos}
             filters={filters}
             withRuleHeader={withRuleHeader}
           />
-        </div>
+        </BoxRow>
       )}
       {showConsequence && consPos && (
-        <div style={openContentStyle}>
+        <BoxRow level={level}>
           <LocationSnippet pos={consPos} filters={filters} />
-        </div>
+        </BoxRow>
       )}
       {open && expandable && (
-        <div className="expanded" style={openContentStyle}>
+        <div className="expanded" style={contentsStyle}>
           {related.length > 0 && (
-            <div style={relatedStyle}>
+            <BoxRow level={level} style={relatedStyle}>
               <span style={{ color: 'var(--vscode-descriptionForeground)' }}>
                 <FormattedMessage id="trace.relatedLocations" />
               </span>
               {related.map((r, i) => (
                 <span key={i}>{formatPos(r, filters, true)}</span>
               ))}
-            </div>
+            </BoxRow>
           )}
           {hasChildren && (
-            <ul style={childListStyle}>
+            <ul style={contentsStyle}>
               {childEntries(te, children).map((entry) => {
                 // Each child keeps its index in the trace: dependency lookups
                 // rely on it.
                 const renderChild = (
                   c: TraceElement,
-                  i: number
+                  i: number,
+                  childLevel = level + 1
                 ): ReactElement => (
                   <TraceNode
                     key={i}
                     te={c}
                     depth={depth + 1}
+                    level={childLevel}
                     filters={childFilters}
-                    prefix={childPrefix}
-                    tested_scope={testedScope}
                     frames={[{ nodes: children, before: i }, ...frames]}
                     addFilter={addFilter}
                     expand={expandChildren}
@@ -557,10 +625,9 @@ export default function TraceNode({
                     role={entry.role}
                     members={entry.members}
                     filters={childFilters}
-                    prefix={childPrefix}
-                    tested_scope={testedScope}
-                    renderMember={renderChild}
+                    renderMember={(c, i) => renderChild(c, i, level + 2)}
                     depth={depth}
+                    level={level + 1}
                   />
                 ) : (
                   renderChild(entry.te, entry.index)
@@ -571,6 +638,26 @@ export default function TraceNode({
         </div>
       )}
     </li>
+  );
+}
+
+function BoxRow({
+  level,
+  style,
+  children,
+}: {
+  level: number;
+  style?: CSSProperties;
+  children: ReactNode;
+}): ReactElement {
+  const expected = useContext(ExpectedContext);
+  return (
+    <div style={rowStyle}>
+      <div style={{ ...boxStyle(level), ...style }}>{children}</div>
+      {Array.from({ length: expected !== null ? 3 : 1 }, (_, i) => (
+        <div key={i} style={fillerCellStyle} />
+      ))}
+    </div>
   );
 }
 
@@ -628,55 +715,28 @@ function ScopeVarGroup({
   role,
   members,
   filters,
-  prefix,
-  tested_scope,
   renderMember,
   depth,
+  level,
 }: {
   role: ScopeVarRole;
   members: [TraceElement, number][];
   filters: Filter[];
-  prefix: string;
-  tested_scope?: string;
   depth: number;
+  level: number;
   renderMember: (te: TraceElement, index: number) => ReactElement;
 }): ReactElement | null {
   const intl = useIntl();
   const expected = useContext(ExpectedContext);
-  const stepIndices = useContext(IndexContext);
   const filterKind = useContext(FilterKindContext);
-  const expandCmd = useContext(ExpandContext);
   const tuto = useContext(TutoContext);
-  const filterKey = filters.map((f) => `${f.option}:${f.filter}`).join('\n');
-  const defaultExpanded = (tuto && depth < 2) || role === 'output';
-  const [expanded, setExpanded] = useState(defaultExpanded);
-  // Opened like a node is: by an include filter, by the expand-all command,
-  // and when one of its variables does not match the expected value.
-  useEffect(() => {
-    setExpanded(
-      filters.some((f) => f.option == 'include') ? true : defaultExpanded
-    );
-  }, [filterKey, filterKind, defaultExpanded]);
-  useEffect(() => {
-    if (expandCmd != null) {
-      setExpanded(expandCmd.open);
-    }
-  }, [expandCmd]);
   const hasMismatch =
-    expected !== null &&
-    members.some(([c]) =>
-      subtreeHasMismatch(
-        c,
-        stepPath(c, { prefix, testedScope: tested_scope }, stepIndices),
-        expected,
-        stepIndices
-      )
-    );
-  useEffect(() => {
-    if (hasMismatch) {
-      setExpanded(true);
-    }
-  }, [hasMismatch]);
+    expected !== null && members.some(([c]) => subtreeHasMismatch(c, expected));
+  const [expanded, setExpanded] = useExpanded(
+    (tuto && depth < 2) || role === 'output',
+    filters,
+    hasMismatch
+  );
   // The variables the filters keep: they alone are counted and listed.
   const shown =
     filters.length > 0
@@ -687,23 +747,32 @@ function ScopeVarGroup({
   }
   const color = roleColor(role);
   return (
-    <li style={liStyle}>
+    <li style={contentsStyle}>
       <div
+        className="trace-row"
         style={{ ...rowStyle, cursor: 'pointer' }}
         onClick={() => !isSelectingText() && setExpanded((e) => !e)}
       >
-        <span
-          className={`codicon codicon-chevron-${expanded ? 'down' : 'right'}`}
-          style={chevronStyle}
-        />
-        <span style={{ ...labelStyle, color }}>
-          <FormattedMessage id={scopeVarGroupLabel[role]} />
-        </span>
-        <span style={detailStyle}>({shown.length})</span>
+        <div
+          style={{
+            ...treeCellStyle,
+            ...indentStyle(level),
+            gridColumn: '1 / -1',
+          }}
+        >
+          <span
+            className={`codicon codicon-chevron-${expanded ? 'down' : 'right'}`}
+            style={chevronStyle}
+          />
+          <span style={{ ...labelStyle, color }}>
+            <FormattedMessage id={scopeVarGroupLabel[role]} />
+          </span>
+          <span style={detailStyle}>({shown.length})</span>
+        </div>
       </div>
       {expanded && (
-        <div className="expanded" style={openContentStyle}>
-          <ul style={childListStyle}>
+        <div className="expanded" style={contentsStyle}>
+          <ul style={contentsStyle}>
             {shown.map(([c, i]) => renderMember(c, i))}
           </ul>
         </div>
@@ -749,116 +818,150 @@ function CodeView({
   );
 }
 
-function ValueView({
-  te,
-  described,
-  filters,
-  onOpenValue,
-}: {
-  te: TraceElement;
-  described: Described;
-  filters: Filter[];
-  onOpenValue?: () => void;
-}): ReactElement | null {
-  const intl = useIntl();
-  if (te.element.kind === 'exception') {
-    const fulfilled = te.value?.kind === 'bool' && te.value.value === true;
-    return (
-      <span
-        style={{
-          fontWeight: 600,
-          color: fulfilled
-            ? 'var(--vscode-testing-iconPassed, var(--vscode-charts-green))'
-            : 'var(--vscode-charts-yellow, var(--vscode-descriptionForeground))',
-        }}
-      >
-        <FormattedMessage
-          id={fulfilled ? 'trace.fulfilled' : 'trace.notFulfilled'}
-        />
-      </span>
-    );
-  }
-  if (!described.showsValue || te.value === undefined) {
+function ExceptionStatus({ te }: { te: TraceElement }): ReactElement | null {
+  if (te.element.kind !== 'exception') {
     return null;
   }
-  if (te.value.kind === 'absent') {
-    return (
-      <span style={valueStyle}>
-        ={' '}
-        <span
-          className="trace-value"
-          style={traceValueStyle(te.value, intl.locale)}
-        >
-          <HighlightText
-            filters={filters}
-            text={intl.formatMessage({ id: 'trace.absent' })}
-          />
-        </span>
-      </span>
-    );
-  }
-  const fv = inlineTraceValue(te.value, intl);
-  if (fv === undefined) {
-    if (te.value.kind !== 'enum') {
-      return null;
-    }
-    return (
-      <span style={valueStyle}>
-        ={' '}
-        <span
-          style={onOpenValue !== undefined ? enumCtorStyle : undefined}
-          title={intl.formatMessage({ id: 'trace.value' })}
-          onClick={(e) => {
-            if (onOpenValue === undefined) return;
-            e.stopPropagation();
-            onOpenValue();
-          }}
-        >
-          <HighlightText filters={filters} text={te.value.ctor} />
-        </span>
-      </span>
-    );
-  }
+  const fulfilled = te.value?.kind === 'bool' && te.value.value === true;
   return (
-    <>
-      <span style={valueStyle}>
-        <FormattedMessage id="trace.equalTo" />
-      </span>
+    <span
+      style={{
+        fontWeight: 600,
+        color: fulfilled
+          ? 'var(--vscode-testing-iconPassed, var(--vscode-charts-green))'
+          : 'var(--vscode-charts-yellow, var(--vscode-descriptionForeground))',
+      }}
+    >
+      <FormattedMessage
+        id={fulfilled ? 'trace.fulfilled' : 'trace.notFulfilled'}
+      />
+    </span>
+  );
+}
+
+function containerSummary(value: TraceValue): string | undefined {
+  switch (value.kind) {
+    case 'enum':
+      return value.ctor;
+    case 'struct':
+      return '{…}';
+    case 'array':
+      return `[${value.values.length}]`;
+    default:
+      return undefined;
+  }
+}
+
+export function ValueText({
+  value,
+  filters,
+  addFilter,
+  onOpen,
+}: {
+  value: TraceValue;
+  filters: Filter[];
+  addFilter: AddFilter;
+  onOpen?: () => void;
+}): ReactElement | null {
+  const intl = useIntl();
+  const text =
+    value.kind === 'absent'
+      ? intl.formatMessage({ id: 'trace.absent' })
+      : inlineTraceValue(value, intl);
+  if (text !== undefined) {
+    return (
       <span
         className="trace-value"
-        style={traceValueStyle(te.value, intl.locale)}
+        style={{ ...traceValueStyle(value, intl.locale), ...valueStyle }}
+        title={text}
+        onClick={(e) => {
+          e.stopPropagation();
+          addFilter(text);
+        }}
       >
-        <HighlightText filters={filters} text={fv} />
+        <HighlightText filters={filters} text={text} />
       </span>
-    </>
+    );
+  }
+  const summary = containerSummary(value);
+  if (summary === undefined) {
+    return null;
+  }
+  return (
+    <span
+      style={
+        onOpen !== undefined ? { ...valueStyle, ...enumCtorStyle } : valueStyle
+      }
+      title={formatTraceValue(value, intl, 'en', true)}
+      onClick={(e) => {
+        if (onOpen === undefined) return;
+        e.stopPropagation();
+        onOpen();
+      }}
+    >
+      <HighlightText filters={filters} text={summary} />
+    </span>
   );
 }
 
 // -- Styles -------------------------------------------------------------------
 
-const childListStyle: CSSProperties = {
-  listStyle: 'none',
-  margin: 0,
-  paddingLeft: 8,
-  borderLeft: '1px solid var(--vscode-panel-border, transparent)',
+export const contentsStyle: CSSProperties = {
+  display: 'contents',
 };
 
-const liStyle: CSSProperties = {
-  margin: 0,
+const INDENT = 16;
+
+const columnBorder = '1px solid var(--vscode-panel-border, transparent)';
+
+function indentStyle(level: number): CSSProperties {
+  return {
+    paddingLeft: level * INDENT,
+    backgroundImage: `repeating-linear-gradient(to right, transparent 0 ${INDENT / 2}px, var(--vscode-tree-indentGuidesStroke, var(--vscode-panel-border, transparent)) ${INDENT / 2}px ${INDENT / 2 + 1}px, transparent ${INDENT / 2 + 1}px ${INDENT}px)`,
+    backgroundSize: `${level * INDENT}px 100%`,
+    backgroundRepeat: 'no-repeat',
+  };
+}
+
+function boxStyle(level: number): CSSProperties {
+  return {
+    ...indentStyle(level + 1),
+    gridColumn: '1',
+    minWidth: 0,
+    overflowX: 'auto',
+  };
+}
+
+const fillerCellStyle: CSSProperties = { borderLeft: columnBorder };
+
+export const rowStyle: CSSProperties = {
+  display: 'grid',
+  gridColumn: '1 / -1',
+  gridTemplateColumns: 'subgrid',
 };
 
-const rowStyle: CSSProperties = {
+export const treeCellStyle: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: 6,
   padding: '1px 0',
   whiteSpace: 'nowrap',
-  width: 'max-content',
-  minWidth: '100%',
+  overflow: 'hidden',
+  minWidth: 0,
 };
 
-const openContentStyle: CSSProperties = {
-  paddingLeft: 8,
+export const columnCellStyle: CSSProperties = {
+  padding: '1px 6px',
+  whiteSpace: 'nowrap',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  borderLeft: columnBorder,
+};
+
+export const editCellStyle: CSSProperties = {
+  ...columnCellStyle,
+  textAlign: 'center',
+  color: 'var(--vscode-descriptionForeground)',
 };
 
 const enumCtorStyle: CSSProperties = {
@@ -975,13 +1078,16 @@ function DetailView({
   const i = detail.indexOf('#');
   if (i < 0) {
     return (
-      <span className="trace-node-label" style={detailStyle}>
+      <span
+        className="trace-node-label"
+        style={{ ...detailStyle, ...ellipsisStyle }}
+      >
         <HighlightText filters={filters} text={detail} />
       </span>
     );
   }
   return (
-    <span className="trace-node-label">
+    <span className="trace-node-label" style={ellipsisStyle}>
       <span style={detailStyle}>
         <HighlightText filters={filters} text={detail.slice(0, i)} />
       </span>{' '}
@@ -992,6 +1098,13 @@ function DetailView({
     </span>
   );
 }
+
+const ellipsisStyle: CSSProperties = {
+  flex: '0 1 auto',
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+};
 
 const labelStyle: CSSProperties = {
   fontWeight: 600,

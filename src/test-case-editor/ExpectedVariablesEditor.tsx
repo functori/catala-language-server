@@ -21,8 +21,6 @@ import {
   traceVariablesForTest,
   traceValueEqual,
   traceValueFromRuntime,
-  variablePath,
-  variableSegment,
   traceValueToRuntime,
 } from '../trace-editor/traceUtils';
 import type {
@@ -209,24 +207,23 @@ function filterExpectedVariables(
   variables: TraceVariable[],
   outputs: Record<string, TraceValue>,
   testVariables: Map<string, TraceValue | null>,
-  prefix = ''
+  root = true
 ): TraceVariable[] {
   const out: TraceVariable[] = [];
   for (const tv of variables) {
-    const pr = variablePath(prefix, tv);
     if (tv.kind === 'step') {
       // The list starts with the tested scope: its outputs are among its own
       // variables, one level down, and nowhere deeper.
       variables = filterExpectedVariables(
         tv.variables,
-        prefix === '' ? outputs : {},
+        root ? outputs : {},
         testVariables,
-        pr
+        false
       );
       out.push({ ...tv, variables });
     } else if (
       outputs[tv.name] === undefined &&
-      testVariables.get(pr) === undefined
+      testVariables.get(tv.path) === undefined
     ) {
       out.push(tv);
     }
@@ -588,7 +585,6 @@ function VariableCatalog({
                 (v.kind === 'step' || v.role !== 'output') &&
                 outputs[v.name] === undefined
             )}
-            crumbs={[]}
             onAdd={onAddVar}
             filtering={q !== ''}
           />
@@ -676,19 +672,16 @@ function Breadcrumb({ crumbs }: { crumbs: string[] }): ReactElement {
 function StepRow({
   testing_scope,
   node,
-  crumbs,
   onAdd,
   filtering,
 }: {
   testing_scope: string;
   node: Extract<TraceVariable, { kind: 'step' }>;
-  crumbs: string[];
   onAdd(path: string, tv: TraceValue | null): void;
   filtering?: boolean;
 }): ReactElement {
   const [open, setOpen] = useState(false);
   const show = open || !!filtering;
-  const selfCrumbs = [...crumbs, ...variableSegment(node).split('.')];
   const cellStyle = {
     background: 'var(--vscode-sideBarSectionHeader-background)',
     borderTop: stepBorder,
@@ -704,14 +697,13 @@ function StepRow({
             className={`codicon codicon-chevron-${show ? 'down' : 'right'}`}
             style={{ width: '1.5em' }}
           />
-          <Breadcrumb crumbs={selfCrumbs} />
+          <Breadcrumb crumbs={node.path.split('.')} />
         </td>
       </tr>
       {show && (
         <CatalogLevel
           testing_scope={testing_scope}
           variables={node.variables}
-          crumbs={selfCrumbs}
           onAdd={onAdd}
           filtering={filtering}
         />
@@ -723,13 +715,11 @@ function StepRow({
 function CatalogLevel({
   testing_scope,
   variables,
-  crumbs,
   onAdd,
   filtering,
 }: {
   testing_scope: string;
   variables: TraceVariable[];
-  crumbs: string[];
   onAdd(path: string, tv: TraceValue | null): void;
   filtering?: boolean;
 }): ReactElement {
@@ -754,7 +744,6 @@ function CatalogLevel({
                   key={`v-${v.name}`}
                   node={v}
                   role={i === 0 ? role : undefined}
-                  crumbs={crumbs}
                   onAdd={onAdd}
                 />
               ))}
@@ -765,7 +754,6 @@ function CatalogLevel({
                   varName={stateName}
                   nodes={nodes}
                   role={i === 0 && shownValues.length === 0 ? role : undefined}
-                  crumbs={crumbs}
                   onAdd={onAdd}
                   filtering={filtering}
                 />
@@ -782,9 +770,8 @@ function CatalogLevel({
         .map((v) => (
           <StepRow
             testing_scope={testing_scope}
-            key={`s-${variableSegment(v)}`}
+            key={`s-${v.path}`}
             node={v}
-            crumbs={crumbs}
             onAdd={onAdd}
             filtering={filtering}
           />
@@ -798,7 +785,6 @@ function StateRow({
   varName,
   nodes,
   role,
-  crumbs,
   onAdd,
   filtering,
 }: {
@@ -806,7 +792,6 @@ function StateRow({
   varName: string;
   nodes: TraceVariable[];
   role?: ScopeVarRole;
-  crumbs: string[];
   onAdd(path: string, tv: TraceValue | null): void;
   filtering?: boolean;
 }): ReactElement {
@@ -843,7 +828,6 @@ function StateRow({
                 padding={true}
                 key={`v-${v.name}`}
                 node={v}
-                crumbs={crumbs}
                 onAdd={onAdd}
               />
             ))}
@@ -887,14 +871,12 @@ function ValueRow({
   testing_scope,
   node,
   role,
-  crumbs,
   padding,
   onAdd,
 }: {
   testing_scope: string;
   node: Extract<TraceVariable, { kind: 'value' }>;
   role?: ScopeVarRole;
-  crumbs: string[];
   padding?: boolean | undefined;
   onAdd(path: string, tv: TraceValue | null): void;
 }): ReactElement | null {
@@ -916,7 +898,7 @@ function ValueRow({
   if (computed === undefined || !isShownValue(node)) {
     return null;
   }
-  const path = variablePath(crumbs.join('.'), node);
+  const path = node.path;
   const addValue = input !== undefined ? traceValueFromRuntime(input) : null;
   const addDisabled = input !== undefined && addValue === undefined;
   const splittedName = node.name.split('#');

@@ -24,9 +24,8 @@ import { readDependencyGraphs } from '../generated/catala_types';
 import { DependenciesContext, TutoContext } from './traceContexts';
 import type { TraceDownMessage, TraceUpMessage } from './messages';
 import type { TraceElement, TraceTest } from './traceUtils';
-import { fieldValue, PANEL_HEIGHT_VAR, readTraceTest } from './traceUtils';
-import { DataPanel } from './TraceData';
-import TracePanel, { preStyle, type FilterCommand } from './TracePanel';
+import { fieldValue, readTraceTest } from './traceUtils';
+import TracePanel, { preStyle } from './TracePanel';
 import { useJoyride } from 'react-joyride';
 import {
   HelpButton,
@@ -52,9 +51,6 @@ type ScopeWithInfo = {
   test: TraceTest | undefined;
 };
 
-const PANE_LAYOUTS = ['data', 'both', 'trace'] as const;
-type PaneLayout = (typeof PANE_LAYOUTS)[number];
-
 const BOTTOM_MARGIN = 12;
 
 export default function TraceEditor({ vscode }: Props): ReactElement {
@@ -74,10 +70,6 @@ export default function TraceEditor({ vscode }: Props): ReactElement {
   const [runState, setRunState] = useState<RunState>({ status: 'idle' });
   const [initialized, setInitialized] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [layout, setLayout] = useState<PaneLayout>('both');
-  const [filterRequest, setFilterRequest] = useState<FilterCommand | null>(
-    null
-  );
 
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -104,26 +96,17 @@ export default function TraceEditor({ vscode }: Props): ReactElement {
     loaderComponent: TutoLoader,
   });
 
-  // The tour starts in three renders: the panes are laid out for it, then the
-  // steps are cut to what this layout shows, then Joyride is started on them.
-  const [tutoPhase, setTutoPhase] = useState<'idle' | 'layout' | 'start'>(
-    'idle'
-  );
-  // The layout of the tutorial, kept apart from the user's one so that the
-  // tutorial never changes it: once it is over, the panes are back as they
-  // were, slider position and dragged width included.
+  // The tour starts in three renders: the tree opens what the tutorial points
+  // at, then Joyride is handed the steps, then it is started on them.
+  const [tutoPhase, setTutoPhase] = useState<'idle' | 'open' | 'start'>('idle');
   const [tuto, setTuto] = useState(false);
-  // Both panes, but on the steps that show the other layouts.
-  const shownLayout: PaneLayout = tuto
-    ? (tutoSteps[tutoState.index]?.data?.layout ?? 'both')
-    : layout;
 
   const startTuto = (): void => {
     setTuto(true);
-    setTutoPhase('layout');
+    setTutoPhase('open');
   };
   useEffect(() => {
-    if (tutoPhase === 'layout') {
+    if (tutoPhase === 'open') {
       setTutoPhase('start');
     } else if (tutoPhase === 'start') {
       // Joyride has been handed the steps just computed.
@@ -136,9 +119,6 @@ export default function TraceEditor({ vscode }: Props): ReactElement {
       setTuto(false);
     }
   }, [tutoState.status]);
-
-  const requestFilter = (filter: string): void =>
-    setFilterRequest((prev) => ({ filter, nonce: (prev?.nonce ?? 0) + 1 }));
 
   useEffect(() => {
     setVsCodeApi(vscode);
@@ -351,17 +331,10 @@ export default function TraceEditor({ vscode }: Props): ReactElement {
                 />
               </VscodeButton>
             )}
-            {scope.test !== undefined && (
-              <LayoutSlider layout={shownLayout} onLayout={setLayout} />
-            )}
-
             <VscodeButton
               icon="question"
               secondary
-              // The slider, when there is one, already pushes it to the right.
-              style={
-                scope.test === undefined ? { marginLeft: 'auto' } : undefined
-              }
+              style={{ marginLeft: 'auto' }}
               title={intl.formatMessage({ id: 'generalTests.tooltip.help' })}
               onClick={(event) => {
                 event.preventDefault();
@@ -416,91 +389,13 @@ export default function TraceEditor({ vscode }: Props): ReactElement {
 
           <div
             ref={resultsRef}
-            style={{ [PANEL_HEIGHT_VAR]: panelHeight } as React.CSSProperties}
+            style={{ ...resultsStyle, height: panelHeight }}
           >
-            {scope.test !== undefined ? (
-              <SplitPane
-                tuto={tuto}
-                layout={shownLayout}
-                left={
-                  <DataPanel
-                    testing_scope={scope.test.testing_scope}
-                    vscode={vscode}
-                    addFilter={requestFilter}
-                    test={scope.test}
-                    trace={
-                      runState.status === 'success' ? runState.trace : undefined
-                    }
-                    intl={intl}
-                  />
-                }
-                right={
-                  <TraceResult
-                    filterRequest={filterRequest}
-                    runState={runState}
-                    cwd={cwd}
-                    test={scope.test}
-                  />
-                }
-              />
-            ) : (
-              <TraceResult
-                filterRequest={filterRequest}
-                runState={runState}
-                cwd={cwd}
-              />
-            )}
+            <TraceResult runState={runState} cwd={cwd} test={scope.test} />
           </div>
         </div>
       </TutoContext.Provider>
     </DependenciesContext.Provider>
-  );
-}
-
-function LayoutSlider({
-  layout,
-  onLayout,
-}: {
-  layout: PaneLayout;
-  onLayout: (layout: PaneLayout) => void;
-}): ReactElement {
-  const intl = useIntl();
-  const [dragging, setDragging] = useState<number>();
-  const index = dragging ?? PANE_LAYOUTS.indexOf(layout);
-  const commit = (): void => {
-    if (dragging !== undefined) {
-      onLayout(PANE_LAYOUTS[dragging]);
-      setDragging(undefined);
-    }
-  };
-  return (
-    <span className="trace-layout-slider" style={layoutSliderStyle}>
-      <span className="trace-layout-label">
-        <FormattedMessage id="trace.layout.data" />
-      </span>
-      <input
-        type="range"
-        className="trace-layout-range"
-        min={0}
-        max={PANE_LAYOUTS.length - 1}
-        step={1}
-        value={index}
-        list="trace-layout-stops"
-        aria-label={intl.formatMessage({ id: 'trace.layout.label' })}
-        onChange={(e) => setDragging(Number(e.target.value))}
-        onPointerUp={commit}
-        onKeyUp={commit}
-        onBlur={commit}
-      />
-      <datalist id="trace-layout-stops">
-        {PANE_LAYOUTS.map((_, i) => (
-          <option key={i} value={i} />
-        ))}
-      </datalist>
-      <span className="trace-layout-label">
-        <FormattedMessage id="trace.layout.trace" />
-      </span>
-    </span>
   );
 }
 
@@ -510,12 +405,10 @@ function TraceResult({
   runState,
   cwd,
   test,
-  filterRequest,
 }: {
   runState: RunState;
   cwd: string;
   test?: TraceTest;
-  filterRequest: FilterCommand | null;
 }): ReactElement | null {
   const intl = useIntl();
   // One id per tab, used as its key so that each tab keeps its own state
@@ -546,7 +439,7 @@ function TraceResult({
       );
     case 'error':
       return (
-        <div>
+        <div style={resultsStyle}>
           <p style={{ color: 'var(--vscode-errorForeground)' }}>
             <FormattedMessage id="trace.error" />
           </p>
@@ -556,6 +449,7 @@ function TraceResult({
     case 'success':
       return (
         <VscodeTabs
+          className="trace-tabs"
           selectedIndex={selectedTab}
           onVscTabsSelect={(e) => setSelectedTab(e.detail.selectedIndex)}
         >
@@ -565,6 +459,7 @@ function TraceResult({
               {tabs.length > 1 && (
                 <VscodeToolbarButton
                   slot="content-after"
+                  style={{ marginLeft: 6 }}
                   icon="close"
                   label={intl.formatMessage({ id: 'trace.closeTab' })}
                   onClick={(e) => {
@@ -575,12 +470,11 @@ function TraceResult({
                 />
               )}
             </VscodeTabHeader>,
-            <VscodeTabPanel key={`panel-${tab.id}`}>
+            <VscodeTabPanel key={`panel-${tab.id}`} className="trace-tab-panel">
               <TracePanel
                 trace={runState.trace}
                 cwd={cwd}
                 test={test}
-                filterRequest={filterRequest}
                 spawnPanel={(filter) => addTab(filter)}
                 initialFilter={tab.initialFilter}
               />
@@ -604,153 +498,16 @@ function post(vscode: WebviewApi<unknown>, message: TraceUpMessage): void {
   vscode.postMessage(message);
 }
 
-// Width of the data pane during the tutorial, whatever the user dragged it to,
-// as fractions of the split: the default one, widened as much as the data
-// overflows it, but never past the maximum, which leaves the trace room for
-// its steps.
-const TUTO_BASE_WIDTH = 0.25;
-const TUTO_MAX_WIDTH = 0.6;
-
-function SplitPane({
-  left,
-  right,
-  layout,
-  tuto,
-}: {
-  left: ReactElement;
-  right: ReactElement;
-  layout: PaneLayout;
-  /** During the tutorial, the width the user dragged is set aside, kept for
-   *  afterwards, and the panes can no longer be resized. */
-  tuto?: boolean;
-}): ReactElement {
-  const intl = useIntl();
-  const [leftWidth, setLeftWidth] = useState<number | null>(null);
-  const leftRef = useRef<HTMLDivElement>(null);
-  // Null until measured: the pane is first laid out at the base width, then
-  // widened by what overflows it at that width.
-  const [tutoWidth, setTutoWidth] = useState<number | null>(null);
-  const draggingRef = useRef(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (containerRef.current) {
-      const w = containerRef.current.getBoundingClientRect().width;
-      if (w > 0) {
-        setLeftWidth(w * 0.25);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    const onMove = (e: MouseEvent): void => {
-      if (!draggingRef.current || !containerRef.current) {
-        return;
-      }
-      const rect = containerRef.current.getBoundingClientRect();
-      const w = e.clientX - rect.left;
-      setLeftWidth(Math.max(120, Math.min(w, rect.width - 120)));
-    };
-    const onUp = (): void => {
-      draggingRef.current = false;
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-    return (): void => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-  }, []);
-
-  const split = layout === 'both';
-  const tutoSplit = tuto === true && split;
-
-  useLayoutEffect(() => {
-    const pane = leftRef.current;
-    const container = containerRef.current;
-    if (!tutoSplit) {
-      setTutoWidth(null);
-      return;
-    }
-    if (tutoWidth !== null || pane === null || container === null) {
-      return;
-    }
-    // The overflow may be the pane's own or that of the panel it holds, which
-    // scrolls by itself.
-    const overflow = Math.max(
-      ...[pane, pane.firstElementChild]
-        .filter((e) => e !== null)
-        .map((e) => e.scrollWidth - e.clientWidth)
-    );
-    const total = container.getBoundingClientRect().width;
-    setTutoWidth(
-      Math.min(total * TUTO_BASE_WIDTH + overflow, total * TUTO_MAX_WIDTH)
-    );
-  }, [tutoSplit, tutoWidth]);
-
-  const shownWidth = tutoSplit
-    ? (tutoWidth ?? `${TUTO_BASE_WIDTH * 100}%`)
-    : (leftWidth ?? '25%');
-
-  // The inactive pane is hidden rather than dropped: changing the shape of the
-  // tree would remount the panels and wipe their filters, view mode and
-  // expansion state.
-  return (
-    <div
-      ref={containerRef}
-      style={{ display: 'flex', alignItems: 'stretch', width: '100%' }}
-    >
-      <div
-        ref={leftRef}
-        style={{
-          width: split ? shownWidth : '100%',
-          flex: split ? '0 0 auto' : '1 1 auto',
-          minWidth: 0,
-          overflow: 'auto',
-          display: layout === 'trace' ? 'none' : undefined,
-        }}
-      >
-        {left}
-      </div>
-      <div
-        onMouseDown={() => {
-          draggingRef.current = tuto !== true;
-        }}
-        title={intl.formatMessage({ id: 'trace.dragToResize' })}
-        style={{
-          flex: '0 0 auto',
-          width: 6,
-          margin: '0 6px',
-          cursor: 'col-resize',
-          background: 'var(--vscode-panel-border, transparent)',
-          borderRadius: 2,
-          display: split ? undefined : 'none',
-        }}
-      />
-      <div
-        style={{
-          flex: 1,
-          minWidth: 0,
-          display: layout === 'data' ? 'none' : undefined,
-        }}
-      >
-        {right}
-      </div>
-    </div>
-  );
-}
+const resultsStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  minHeight: 0,
+};
 
 const titleRowStyle: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: 16,
-};
-
-const layoutSliderStyle: React.CSSProperties = {
-  marginLeft: 'auto',
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 8,
 };
 
 const fieldStyle: React.CSSProperties = {
