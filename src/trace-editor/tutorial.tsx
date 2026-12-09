@@ -83,7 +83,6 @@ function tutoPillDetails(id: string): Step {
 const treeLabel = '.trace-tree .internal .trace-node-label';
 
 const tutoSelectionStep: Step = tutoStep('trace.tuto.selection', treeLabel, {
-  placement: 'left',
   // The right click must go through.
   blockTargetInteraction: false,
   before: async () => {
@@ -102,7 +101,8 @@ const tutoSelectionStep: Step = tutoStep('trace.tuto.selection', treeLabel, {
 const dependencyList = (): HTMLElement | null =>
   treePill('trace.dependencies')
     ?.closest('li')
-    ?.querySelector<HTMLElement>(':scope > div > [data-dependencies]') ?? null;
+    ?.querySelector<HTMLElement>(':scope > div > div > [data-dependencies]') ??
+  null;
 
 // The pill stays open from one step to the other, and is opened again when
 // coming back to one of them from the step after.
@@ -126,10 +126,6 @@ const tutoDependencyFilterStep: Step = tutoStep(
   }
 );
 
-// The slider, with the panes in the layout the step shows.
-const tutoLayoutStep = (id: string, layout: string): Step =>
-  tutoStep(id, '.trace-layout-slider', { data: { layout } });
-
 const tutoWelcome: Step[] = [
   // The message invites to open the menu: the click must go through.
   tutoStep('trace.tuto.welcome', '.tuto-menu', {
@@ -149,21 +145,6 @@ export const tutoChapters = placeChapters(
         tutoStep('trace.tuto.openGui', '#traceOpenGui'),
         tutoStep('trace.tuto.copyJson', '#traceCopyJson'),
         tutoStep('trace.tuto.scope', '.trace-scope-select'),
-        tutoLayoutStep('trace.tuto.layout.data', 'data'),
-        tutoLayoutStep('trace.tuto.layout.trace', 'trace'),
-        tutoLayoutStep('trace.tuto.layout.both', 'both'),
-      ],
-    },
-    {
-      title: 'trace.tuto.chapter.data',
-      steps: [
-        tutoStep('trace.tuto.data', '.trace-data-panel', {
-          placement: 'right',
-        }),
-        tutoStep('trace.tuto.sections', '.trace-section-header'),
-        tutoStep('trace.tuto.expected', '.trace-data-expected'),
-        tutoStep('trace.tuto.value', '.trace-data-value'),
-        tutoStep('trace.tuto.edit', '.trace-data-edit'),
       ],
     },
     {
@@ -171,26 +152,17 @@ export const tutoChapters = placeChapters(
       steps: [
         tutoStep('trace.tuto.filter', '.trace-filter'),
         tutoStep('trace.tuto.expand', '.trace-expand-coll'),
-        // On the left, over the data panel: the tree reaches down to the bottom
-        // of the view, which leaves no room for the tooltip above or below it.
-        tutoStep('trace.tuto.tree', '.trace-tree', { placement: 'left' }),
-        // The kinds of the variables of a scope, on the first row of each.
-        tutoStep('trace.tuto.varInput', '.trace-tree .input', {
-          placement: 'left',
-        }),
-        tutoStep('trace.tuto.varInternal', '.trace-tree .internal', {
-          placement: 'left',
-        }),
-        tutoStep('trace.tuto.varOutput', '.trace-tree .expanded .output', {
-          placement: 'left',
-        }),
-        // The rows whose value the test checks, on the first of each outcome.
-        tutoStep('trace.tuto.successMatch', '.trace-tree .successMatch', {
-          placement: 'left',
-        }),
-        tutoStep('trace.tuto.failedMatch', '.trace-tree .failedMatch', {
-          placement: 'left',
-        }),
+        tutoStep('trace.tuto.summary', '.trace-summary'),
+        tutoStep('trace.tuto.tree', '.trace-tree', { placement: 'top' }),
+        tutoStep('trace.tuto.varInput', '.trace-tree .input'),
+        tutoStep('trace.tuto.varInternal', '.trace-tree .internal'),
+        tutoStep('trace.tuto.varOutput', '.trace-tree .expanded .output'),
+        tutoStep('trace.tuto.expected', '.trace-tree .trace-data-expected'),
+        tutoStep('trace.tuto.value', '.trace-tree .trace-data-value'),
+        tutoStep('trace.tuto.edit', '.trace-tree .trace-data-edit'),
+        tutoStep('trace.tuto.successMatch', '.trace-tree .successMatch'),
+        tutoStep('trace.tuto.failedMatch', '.trace-tree .failedMatch'),
+        tutoStep('trace.tuto.missing', '.trace-tree .trace-missing'),
         tutoSelectionStep,
         tutoPillDetails('trace.tuto.pillDetails'),
         tutoPillStep('trace.tuto.pillValue', 'trace.value'),

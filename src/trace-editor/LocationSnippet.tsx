@@ -276,6 +276,7 @@ const snippetStyle: CSSProperties = {
   display: 'inline-block',
   position: 'relative',
   margin: '2px 0 4px 22px',
+  maxWidth: 'calc(100% - 22px)',
 };
 
 // The open button (at least 26×24 px, placed 2 px from the top and 8 px from

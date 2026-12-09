@@ -9,41 +9,54 @@ import {
 } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { VscodeButton, VscodeTextfield } from '@vscode-elements/react-elements';
-import type { Expected, Match, TraceElement, TraceTest } from './traceUtils';
+import type {
+  Expected,
+  ExpectationSummary,
+  TraceElement,
+  TraceTest,
+  TraceValue,
+} from './traceUtils';
 import {
-  PANEL_HEIGHT_VAR,
   attachAssignments,
   closestFilterMatch,
+  editTargets,
+  expectationSummary,
   fieldValue,
   flattenHiddenKinds,
   flattenSingleRules,
   withCodeSpans,
-  stepIndexMap,
   subtreeMatches,
-  traceValueEqual,
+  testedScopeCall,
   traceValueFromRuntime,
-  traceVariablesForTest,
-  variablesBelowRoot,
+  withPaths,
+  withTestPaths,
 } from './traceUtils';
 import {
   CwdContext,
+  EditContext,
+  type EditTargets,
   ExpandContext,
   type ExpandCommand,
   ExpectedContext,
   FilterKindContext,
-  IndexContext,
 } from './traceContexts';
 import type { AddFilter, SpawnPanel } from './traceMenu';
 import { useTraceMenu } from './traceMenu';
 import { FilterPins, type Filter, type FilterKind } from '../FilterPin';
-import TraceNode from './TraceNode';
+import TraceNode, {
+  ValueText,
+  columnCellStyle,
+  contentsStyle,
+  editCellStyle,
+  rowStyle,
+  treeCellStyle,
+} from './TraceNode';
+import { getVsCodeApi } from '../shared/webviewApi';
+import type { TraceUpMessage } from './messages';
 import { useCatalaSettings } from '../shared/useSettings';
 import { showsTraceKind } from '../shared/settings';
 
 type SetFilter = React.Dispatch<React.SetStateAction<Filter[]>>;
-
-/** A filter pushed into a panel from the outside (data panel, context menu). */
-export type FilterCommand = { filter: string; nonce: number };
 
 function createAddFilter(setFilters: SetFilter): AddFilter {
   const addFilter: AddFilter = (filter) => {
@@ -83,7 +96,12 @@ function TraceTreeView({
 }): ReactElement {
   const intl = useIntl();
   const settings = useCatalaSettings();
+  const gridRef = useRef<HTMLDivElement>(null);
 
+  trace =
+    test === undefined
+      ? withPaths(trace)
+      : withTestPaths(trace, test.testing_scope);
   trace = withCodeSpans(attachAssignments(trace));
   trace = flattenHiddenKinds(flattenSingleRules(trace), (kind) =>
     showsTraceKind(settings, kind)
@@ -130,69 +148,197 @@ function TraceTreeView({
   }
 
   let expected: Expected | null = null;
-  let stepIndices: Map<TraceElement, number> = new Map();
+  let edits: EditTargets | null = null;
   if (test !== undefined) {
-    stepIndices = stepIndexMap(trace);
-    const [root, outputs] = traceVariablesForTest(
-      trace,
-      test.testing_scope,
-      test.tested_scope.name
-    );
-    const output: Map<string, Match> = new Map();
-    for (const [name, io] of test.test_outputs.entries()) {
-      const exp = io?.value ? traceValueFromRuntime(io.value.value) : undefined;
-      const computed = outputs[name];
-      if (exp !== undefined && computed !== undefined) {
-        const match = traceValueEqual(exp, computed) ? 'match' : 'mismatch';
-        output.set(name, match);
+    const call = testedScopeCall(roots, test.tested_scope.name);
+    expected = new Map(test.variables);
+    if (call?.path !== undefined) {
+      for (const [name, io] of test.test_outputs.entries()) {
+        const exp = io?.value
+          ? traceValueFromRuntime(io.value.value)
+          : undefined;
+        if (exp !== undefined) {
+          expected.set(`${call.path}.${name}`, exp);
+        }
       }
     }
-    // Matched against the paths [stepPath] builds, which start below the
-    // tested scope.
-    expected = { variables: variablesBelowRoot(test.variables, root), output };
+    if (call !== undefined) {
+      edits = {
+        testing_scope: test.testing_scope,
+        targets: editTargets(call, test),
+      };
+    }
   }
 
-  let testedScope = test ? test.tested_scope.name : undefined;
-  let rootPrefix = '';
+  const summary =
+    expected !== null ? expectationSummary(roots, expected) : undefined;
+
   if (fromClosestMatch && f.length > 0) {
-    const closest = closestFilterMatch(
-      roots,
-      f,
-      intl,
-      filterKind,
-      stepIndices,
-      testedScope
-    );
-    roots = closest.roots;
-    rootPrefix = closest.prefix;
-    testedScope = closest.testedScope;
+    roots = closestFilterMatch(roots, f, intl, filterKind);
   }
 
+  const jumpTo = (selector: string): void =>
+    gridRef.current
+      ?.querySelector(selector)
+      ?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const withExpected = test !== undefined;
   return (
     <CwdContext.Provider value={cwd ?? ''}>
       <ExpandContext.Provider value={expand ?? null}>
         <ExpectedContext.Provider value={expected}>
-          <IndexContext.Provider value={stepIndices}>
+          <EditContext.Provider value={edits}>
             <FilterKindContext.Provider value={filterKind}>
-              <ul className="trace-tree" style={rootListStyle}>
-                {roots.map((el, i) => (
-                  <TraceNode
-                    key={i}
-                    te={el}
-                    depth={0}
-                    filters={f}
-                    prefix={rootPrefix}
-                    tested_scope={testedScope}
-                    frames={[{ nodes: roots, before: i }]}
-                    addFilter={addFilter}
-                  />
-                ))}
-              </ul>
+              {summary !== undefined && (
+                <Summary summary={summary} jumpTo={jumpTo} />
+              )}
+              <div
+                ref={gridRef}
+                className="trace-tree"
+                style={{
+                  ...rootGridStyle,
+                  gridTemplateColumns: withExpected
+                    ? `minmax(0, 1fr) ${VALUE_COLUMN} ${VALUE_COLUMN} 2em`
+                    : `minmax(0, 1fr) ${VALUE_COLUMN}`,
+                }}
+              >
+                <div style={headerRowStyle}>
+                  <div style={{ ...headerCellStyle, borderLeft: undefined }} />
+                  {withExpected && (
+                    <div style={headerCellStyle}>
+                      <FormattedMessage id="trace.col.expected" />
+                    </div>
+                  )}
+                  <div style={headerCellStyle}>
+                    <FormattedMessage id="trace.col.value" />
+                  </div>
+                  {withExpected && <div style={headerCellStyle} />}
+                </div>
+                <ul style={contentsStyle}>
+                  {roots.map((el, i) => (
+                    <TraceNode
+                      key={i}
+                      te={el}
+                      depth={0}
+                      level={0}
+                      filters={f}
+                      frames={[{ nodes: roots, before: i }]}
+                      addFilter={addFilter}
+                    />
+                  ))}
+                </ul>
+                {summary !== undefined && summary.missing.length > 0 && (
+                  <>
+                    <div className="trace-missing" style={missingHeaderStyle}>
+                      <FormattedMessage id="trace.missingSection" />
+                    </div>
+                    {summary.missing.map((path) => (
+                      <MissingRow
+                        key={path}
+                        path={path}
+                        value={expected?.get(path) ?? undefined}
+                        testing_scope={test?.testing_scope ?? ''}
+                        filters={f}
+                        addFilter={addFilter}
+                      />
+                    ))}
+                  </>
+                )}
+              </div>
             </FilterKindContext.Provider>
-          </IndexContext.Provider>
+          </EditContext.Provider>
         </ExpectedContext.Provider>
       </ExpandContext.Provider>
     </CwdContext.Provider>
+  );
+}
+
+function Summary({
+  summary,
+  jumpTo,
+}: {
+  summary: ExpectationSummary;
+  jumpTo: (selector: string) => void;
+}): ReactElement | null {
+  const items: [number, string, string, string][] = [
+    [
+      summary.mismatches,
+      'trace.summary.mismatches',
+      'failedMatch',
+      '.failedMatch',
+    ],
+    [
+      summary.missing.length,
+      'trace.summary.missing',
+      'trace-missing-row',
+      '.trace-missing',
+    ],
+    [summary.matches, 'trace.summary.matches', 'successMatch', '.successMatch'],
+  ];
+  const shown = items.filter(([count]) => count > 0);
+  if (shown.length === 0) {
+    return null;
+  }
+  return (
+    <div className="trace-summary" style={summaryStyle}>
+      {shown.map(([count, id, className, target]) => (
+        <span
+          key={id}
+          className={className}
+          style={summaryItemStyle}
+          onClick={() => jumpTo(target)}
+        >
+          <FormattedMessage id={id} values={{ count }} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function MissingRow({
+  path,
+  value,
+  testing_scope,
+  filters,
+  addFilter,
+}: {
+  path: string;
+  value?: TraceValue;
+  testing_scope: string;
+  filters: Filter[];
+  addFilter: AddFilter;
+}): ReactElement {
+  const segments = path.split('.');
+  const last = segments.pop();
+  return (
+    <div className="trace-row trace-missing-row" style={rowStyle}>
+      <div style={{ ...treeCellStyle, paddingLeft: 22 }} title={path}>
+        {segments.length > 0 && (
+          <span style={missingPrefixStyle}>{`${segments.join(' / ')} /`}</span>
+        )}
+        <span style={{ fontWeight: 600 }}>{last}</span>
+      </div>
+      <div className="trace-data-expected" style={columnCellStyle}>
+        {value !== undefined && (
+          <ValueText value={value} filters={filters} addFilter={addFilter} />
+        )}
+      </div>
+      <div className="trace-data-value" style={columnCellStyle}>
+        —
+      </div>
+      <div style={editCellStyle}>
+        <span
+          className="codicon codicon-edit trace-data-edit"
+          style={{ cursor: 'pointer' }}
+          onClick={() => {
+            const message: TraceUpMessage = {
+              kind: 'updateData',
+              value: [testing_scope, { kind: 'Internal', value: path }],
+            };
+            getVsCodeApi().postMessage(message);
+          }}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -206,7 +352,6 @@ export default function TracePanel({
   cwd,
   test,
   label,
-  filterRequest,
   initialFilter,
   onClose,
   focusOnMount,
@@ -217,7 +362,6 @@ export default function TracePanel({
   cwd: string;
   test?: TraceTest;
   label?: ReactNode;
-  filterRequest?: FilterCommand | null;
   initialFilter?: string;
   onClose?: () => void;
   focusOnMount?: boolean;
@@ -240,12 +384,6 @@ export default function TracePanel({
     useMemo(() => ({ spawnPanel, addFilter }), [addFilter])
   );
 
-  useEffect(() => {
-    if (filterRequest) {
-      addFilter(filterRequest.filter);
-    }
-  }, [filterRequest]);
-
   const rootRef = useRef<HTMLDivElement>(null);
   const treeRef = useRef<HTMLUListElement>(null);
   useEffect(() => {
@@ -265,6 +403,7 @@ export default function TracePanel({
       {...menuProps}
       ref={rootRef}
       tabIndex={focusOnMount === true ? -1 : undefined}
+      style={panelStyle}
     >
       <div
         style={{
@@ -361,14 +500,74 @@ export default function TracePanel({
 
 // -- Styles -------------------------------------------------------------------
 
-const rootListStyle: CSSProperties = {
-  listStyle: 'none',
-  margin: 0,
-  padding: 0,
+const VALUE_COLUMN = '11em';
+
+const rootGridStyle: CSSProperties = {
+  display: 'grid',
   fontFamily: 'var(--vscode-editor-font-family, monospace)',
   fontSize: 'var(--vscode-editor-font-size, 13px)',
-  maxHeight: `var(${PANEL_HEIGHT_VAR}, 70vh)`,
+  minHeight: 0,
   overflow: 'auto',
+};
+
+const panelStyle: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  flex: 1,
+  minHeight: 0,
+};
+
+const headerRowStyle: CSSProperties = {
+  display: 'grid',
+  gridColumn: '1 / -1',
+  gridTemplateColumns: 'subgrid',
+  position: 'sticky',
+  top: 0,
+  zIndex: 1,
+  background: 'var(--vscode-editor-background)',
+};
+
+const summaryStyle: CSSProperties = {
+  display: 'flex',
+  gap: 8,
+  margin: '0 0 6px',
+  fontSize: '0.9em',
+};
+
+const summaryItemStyle: CSSProperties = {
+  cursor: 'pointer',
+  padding: '0 8px',
+  borderRadius: 10,
+};
+
+const missingHeaderStyle: CSSProperties = {
+  gridColumn: '1 / -1',
+  marginTop: 8,
+  padding: '3px 6px',
+  fontFamily: 'var(--vscode-font-family)',
+  fontSize: '0.85em',
+  fontWeight: 700,
+  textTransform: 'uppercase',
+  letterSpacing: '0.06em',
+  background: 'var(--vscode-editorGroupHeader-tabsBackground, transparent)',
+  borderTop: '1px solid var(--vscode-panel-border, transparent)',
+};
+
+const missingPrefixStyle: CSSProperties = {
+  flex: '0 1 auto',
+  minWidth: 0,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  color: 'var(--vscode-descriptionForeground)',
+};
+
+const headerCellStyle: CSSProperties = {
+  padding: '1px 6px',
+  color: 'var(--vscode-descriptionForeground)',
+  fontFamily: 'var(--vscode-font-family)',
+  fontSize: '0.9em',
+  borderBottom: '1px solid var(--vscode-panel-border, transparent)',
+  borderLeft: '1px solid var(--vscode-panel-border, transparent)',
 };
 
 /** Preformatted block, shared with the error report in `TraceEditor`. */
