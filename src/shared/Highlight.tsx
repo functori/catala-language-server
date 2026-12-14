@@ -2,6 +2,13 @@ import type { CSSProperties, ReactElement } from 'react';
 import type { Filter } from '../FilterPin';
 import { splitOnTerms } from './util';
 
+export const filterMatchStyle: CSSProperties = {
+  backgroundColor:
+    'var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33))',
+  color: 'inherit',
+  borderRadius: 2,
+};
+
 export function HighlightText({
   filters,
   text,
@@ -23,9 +30,3 @@ export function HighlightText({
     </>
   );
 }
-const filterMatchStyle: CSSProperties = {
-  backgroundColor:
-    'var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.33))',
-  color: 'inherit',
-  borderRadius: 2,
-};
