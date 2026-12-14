@@ -23,6 +23,7 @@ import {
   writeTest,
 } from '../generated/catala_types';
 import { TestCaseEditorProvider } from './testCaseEditorProvider';
+import { snippetTokens } from './snippetTokens';
 
 const fileLineCache = new Map<string, string>();
 
@@ -356,6 +357,14 @@ export class TraceEditorProvider implements vscode.CustomTextEditorProvider {
             id: message.id,
             text: found?.text ?? null,
             file: found?.file,
+            tokens:
+              found === null
+                ? undefined
+                : await snippetTokens(
+                    this.context.extensionPath,
+                    found.file,
+                    message.line
+                  ),
           });
           break;
         }
