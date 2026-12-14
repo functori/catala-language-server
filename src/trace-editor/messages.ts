@@ -4,6 +4,8 @@ import type { TraceElement } from './traceUtils';
 
 export type TracePos = { line: number; character: number };
 
+export type CodeToken = { start: number; end: number; scope: string };
+
 export type TraceUpMessage =
   | { kind: 'ready' }
   | { kind: 'run'; scope: string }
@@ -33,7 +35,13 @@ export type TraceDownMessage =
   | { kind: 'tests'; scopes: [string, JsonValue][] }
   | { kind: 'result'; ok: true; trace: TraceElement[] }
   | { kind: 'result'; ok: false; error: string }
-  | { kind: 'extract'; id: number; text: string | null; file?: string }
+  | {
+      kind: 'extract';
+      id: number;
+      text: string | null;
+      file?: string;
+      tokens?: CodeToken[];
+    }
   | { kind: 'dependencies'; graphs: JsonValue }
   | { kind: 'viewWithFilter' }
   | { kind: 'addToFilter' };
