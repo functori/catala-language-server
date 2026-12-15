@@ -1,4 +1,4 @@
-import { execFile, spawn, type SpawnSyncReturns } from 'child_process';
+import { spawn, type SpawnSyncReturns } from 'child_process';
 import type {
   Editor,
   ReadFailure,
@@ -32,40 +32,6 @@ type ExecResult =
   | { ok: true; output: string }
   | { ok: false; output: string; stderr: string };
 
-function execBinaryAsync(
-  bin: string,
-  args: string[],
-  opts: ExecOptions = {}
-): Promise<ExecResult> {
-  logger.log(`Running ${bin} ${args.join(' ')}`);
-  const useShell = process.platform === 'win32';
-  const { input, ...spawnOpts } = opts;
-  return new Promise((resolve) => {
-    const child = execFile(
-      bin,
-      useShell ? args.map(shellArg) : args,
-      {
-        encoding: 'utf8',
-        shell: useShell,
-        env: {
-          ...process.env,
-          ...(path.isAbsolute(clerkPath) && { CATALA_CLERK_PATH: clerkPath }),
-        },
-        ...spawnOpts,
-      },
-      (error, stdout, stderr) =>
-        resolve(
-          error
-            ? { ok: false, output: stdout, stderr: stderr || String(error) }
-            : { ok: true, output: stdout }
-        )
-    );
-    if (input !== undefined) {
-      child.stdin?.end(input);
-    }
-  });
-}
-
 const stdlibReady = new Map<string, Promise<void>>();
 
 function ensureStdlib(cwd: string | undefined): Promise<void> {
@@ -76,7 +42,7 @@ function ensureStdlib(cwd: string | undefined): Promise<void> {
   if (pending !== undefined) {
     return pending;
   }
-  const started = execBinaryAsync(clerkPath, ['start'], { cwd }).then((r) => {
+  const started = spawnBinary(clerkPath, ['start'], { cwd }).then((r) => {
     if (!r.ok) {
       logger.log(`clerk start failed in ${cwd}: ${r.stderr}`);
     }
@@ -275,7 +241,7 @@ export async function parseTestFile(
 ): Promise<ParseResults> {
   const cwd = getCwd(bufferPath);
   await ensureStdlib(cwd);
-  const execResult = await execBinaryAsync(
+  const execResult = await spawnBinary(
     catalaPath,
     [
       'testcase',
