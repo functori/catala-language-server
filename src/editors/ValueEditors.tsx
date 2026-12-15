@@ -1077,7 +1077,7 @@ function StructEditor(props: StructEditorProps): ReactElement {
         hasUnset: fieldValue !== undefined && containsUnset(fieldValue),
         editor: (
           <ValueEditor
-            id={id}
+            id={id && `${id}.${fieldName}`}
             testIO={{
               typ: fieldType,
               value: fieldValue ? { value: fieldValue } : undefined,
