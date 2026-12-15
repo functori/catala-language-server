@@ -85,8 +85,7 @@ type runtime_value_raw = [
   | ScopeCall of (scope_call_declaration * (string * runtime_value) list <json repr="object"> <ts repr="map">)
     (* A context variable left to its default is NotOverridden. *)
   | Unset
-    (* Regular input (is_contex
-};t = false): "not yet provided".
+    (* Regular input (is_context = false): "not yet provided".
        Must be filled by the user before running a test. Printed as
        'impossible' in Catala output. The test runner rejects any
        remaining Unset on regular inputs. *)

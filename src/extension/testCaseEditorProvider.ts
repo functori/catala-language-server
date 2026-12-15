@@ -442,6 +442,7 @@ export class TestCaseEditorProvider
                 },
               },
             });
+            // Reflect the cancellation in the Test Explorer
             void vscode.commands.executeCommand(
               'catala.testcase.reportResult',
               document.uri,
@@ -462,6 +463,9 @@ export class TestCaseEditorProvider
             );
 
             if (confirmation?.action !== 'Reset') {
+              // the user has requested an outputs reset but
+              // did not confirm -- we do not need to run the
+              // test at all.
               postMessageToWebView({
                 kind: 'TestRunResults',
                 value: {
@@ -470,6 +474,7 @@ export class TestCaseEditorProvider
                   results: { kind: 'Cancelled' },
                 },
               });
+              // Reflect the cancellation in the Test Explorer
               void vscode.commands.executeCommand(
                 'catala.testcase.reportResult',
                 document.uri,
@@ -497,19 +502,11 @@ export class TestCaseEditorProvider
             results
           );
 
-          // This run does not go through clerk, so nothing else would record
-          // it: without this the General Tests view would keep showing the
-          // outcome of the previous run for that scope.
-          this.resultController.record(
-            new TestId(document.uri, scope),
-            scope,
-            results
-          );
-
           postMessageToWebView({
             kind: 'TestRunResults',
             value: { scope, reset_outputs, results },
           });
+          // Report results back to the Test Explorer when initiated from the GUI
           void vscode.commands.executeCommand(
             'catala.testcase.reportResult',
             document.uri,
@@ -518,6 +515,7 @@ export class TestCaseEditorProvider
           );
 
           if (reset_outputs) {
+            // reset assertions in the document model, update UI
             if (results.kind === 'Ok') {
               document.resetTestOutputs(scope, results.value.test_outputs);
             }
