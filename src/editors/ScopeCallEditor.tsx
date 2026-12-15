@@ -59,13 +59,7 @@ export function ScopeCallEditor(props: ScopeCallEditorProps): ReactElement {
     const value = argOrDefault(name, input);
     return {
       key: name,
-      label: (
-        <InputLabel
-          kind={input.typ.kind}
-          name={name}
-          isContext={input.is_context}
-        />
-      ),
+      label: <InputLabel name={name} isContext={input.is_context} />,
       type: input.typ,
       hasUnset: containsUnset(value),
       editor: (

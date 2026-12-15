@@ -41,7 +41,6 @@ import {
   RatEditor,
 } from '../editors/ValueEditors';
 import { focusExpectedVariables, focusTargetId } from '../shared/focusTarget';
-import { Identifier } from '../editors/Identifier';
 
 type Props = {
   testing_scope: string;
@@ -297,7 +296,10 @@ export default function ExpectedVariablesEditor({
   }
 
   return (
-    <div id={focusExpectedVariables(testing_scope)} className="test-section">
+    <div
+      id={focusExpectedVariables(testing_scope)}
+      className="test-section expected-variables"
+    >
       <h2 className="test-section-title heading-h2">
         <FormattedMessage id="testEditor.variables" />
       </h2>
@@ -443,7 +445,13 @@ function VariableRow({
       }}
     >
       <label className="item-label body-1" style={{ textTransform: 'none' }}>
-        <Identifier name={name} displayName={displayName} />
+        <span
+          className="expected-variable-name"
+          title={name}
+          onClick={() => void navigator.clipboard.writeText(name)}
+        >
+          {displayName ?? name}
+        </span>
       </label>
       <div className="expected-variable-row">
         <div

@@ -84,4 +84,17 @@ describe('expected variables', () => {
     });
     expect(saved()?.title).toBe('renamed');
   });
+
+  it('shows the last segment, and the full path on hover and click', () => {
+    const writeText = vi.fn();
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    openTest({ 'S.amount': moneyVal(100) });
+
+    const label = screen.getByText('amount');
+    fireEvent.mouseEnter(label);
+    expect(label.title).toBe('S.amount');
+    fireEvent.click(label);
+    expect(writeText).toHaveBeenCalledWith('S.amount');
+    vi.unstubAllGlobals();
+  });
 });

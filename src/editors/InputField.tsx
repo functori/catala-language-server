@@ -6,7 +6,7 @@ import ValueEditor, {
   getDefaultValue,
 } from './ValueEditors';
 import { confirm } from '../messaging/confirm';
-import { Identifier, SplittedIdentifier } from './Identifier';
+import { Identifier } from './Identifier';
 import { focusTargetId } from '../shared/focusTarget';
 
 type InputFieldProps = {
@@ -106,11 +106,9 @@ export function InputField({
 export function InputLabel({
   name,
   isContext,
-  kind,
 }: {
   name: string;
   isContext: boolean;
-  kind: string;
 }): ReactElement {
   const intl = useIntl();
   if (!isContext) return <Identifier name={name} />;
@@ -123,11 +121,7 @@ export function InputLabel({
       >
         C
       </span>
-      {kind === 'TArray' ? (
-        <SplittedIdentifier name={name} />
-      ) : (
-        <Identifier name={name} />
-      )}
+      <Identifier name={name} />
     </span>
   );
 }

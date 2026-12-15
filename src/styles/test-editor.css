@@ -838,7 +838,35 @@
   max-width: 100%;
 }
 
-/* Expected variables section: value + remove button row */
+/* Expected variables: their names are long paths, so here each item is as wide
+   as its value and the name is cut to fit. */
+.expected-variables .simple-items-container {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+
+.expected-variables .simple-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.expected-variables .simple-item > .item-label {
+  display: flex;
+  /* keeps the name from widening the item */
+  contain: inline-size;
+}
+
+.expected-variable-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: copy;
+}
+
+/* Value + remove button row */
 .expected-variable-row {
   display: flex;
   align-items: center;
