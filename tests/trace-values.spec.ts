@@ -5,6 +5,7 @@ import {
   formatTraceValue,
   inlineTraceValue,
   traceFromJson,
+  traceValueToRuntime,
   type TraceValue,
 } from '../src/trace-editor/traceUtils';
 import type { JsonValue } from '../src/shared/util_client';
@@ -37,6 +38,20 @@ describe('trace values', () => {
 
   it('still unwraps a present optional', () => {
     expect(valueOf({ Présent: '4' })).toEqual({ kind: 'integer', value: 4 });
+  });
+});
+
+describe('amounts of money', () => {
+  it.each([
+    ['19.99', 1999],
+    ['4.35', 435],
+    ['-19.99', -1999],
+    ['100.00', 10000],
+  ])('%s is a whole number of cents', (value, cents) => {
+    expect(traceValueToRuntime({ kind: 'money', value })).toEqual({
+      kind: 'Money',
+      value: cents,
+    });
   });
 });
 
