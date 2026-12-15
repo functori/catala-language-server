@@ -233,7 +233,7 @@ export function traceValueToRuntime(
 ): RuntimeValueRaw | undefined {
   switch (tv.kind) {
     case 'money':
-      return { kind: 'Money', value: parseFloat(tv.value) * 100 };
+      return { kind: 'Money', value: Math.round(parseFloat(tv.value) * 100) };
     case 'bool':
       return { kind: 'Bool', value: tv.value };
     case 'integer':
