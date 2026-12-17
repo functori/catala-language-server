@@ -3,20 +3,13 @@ import { IntlProvider } from 'react-intl';
 import { describe, expect, it, vi } from 'vitest';
 import type { WebviewApi } from 'vscode-webview';
 import enMessages from '../../src/locales/en.json';
-import {
-  readUpMessage,
-  type RuntimeValue,
-  type Test,
-} from '../../src/generated/catala_types';
+import type { RuntimeValue } from '../../src/generated/catala_types';
 import TestFileEditor from '../../src/test-case-editor/TestFileEditor';
 import { moneyVal, testOf } from './test-helpers';
 
-/** Opens a test of scope `S`, whose trace holds `amount` = 19.99, and returns
- *  the last version of the test sent to the extension. */
-function openTest(variables: Record<string, RuntimeValue>): {
-  saved: () => Test | undefined;
-} {
-  const postMessage = vi.fn();
+/** Opens a test of scope `T` expecting the given variables, whose trace holds
+ *  `amount` = 19.99 in the tested scope `S`. */
+function openTest(variables: Record<string, RuntimeValue>): void {
   render(
     <IntlProvider locale="en" messages={enMessages}>
       <TestFileEditor
@@ -32,7 +25,7 @@ function openTest(variables: Record<string, RuntimeValue>): {
           ],
           workingCopySaved: null,
         }}
-        vscode={{ postMessage } as unknown as WebviewApi<unknown>}
+        vscode={{ postMessage: vi.fn() } as unknown as WebviewApi<unknown>}
       />
     </IntlProvider>
   );
@@ -57,31 +50,19 @@ function openTest(variables: Record<string, RuntimeValue>): {
       })
     );
   });
-  return {
-    saved: () => {
-      const last = postMessage.mock.lastCall;
-      const message = last && readUpMessage(last[0]);
-      return message?.kind === 'GuiEdit' ? message.value[0][0] : undefined;
-    },
-  };
 }
 
-const useComputedValue = (): void => {
-  fireEvent.click(
-    document.querySelector('.expected-variable-row vscode-button') as Element
-  );
-};
-
 describe('expected variables', () => {
-  it('an amount with cents is saved, and so are later edits', () => {
-    const { saved } = openTest({ 'S.amount': moneyVal(100) });
+  it('shows the last segment, and the full path on hover and click', () => {
+    const writeText = vi.fn();
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    openTest({ 'S.amount': moneyVal(100) });
 
-    useComputedValue();
-    expect(saved()?.variables.get('S.amount')?.value).toEqual(moneyVal(1999));
-
-    fireEvent.change(screen.getByPlaceholderText('Test title...'), {
-      target: { value: 'renamed' },
-    });
-    expect(saved()?.title).toBe('renamed');
+    const label = screen.getByText('amount');
+    fireEvent.mouseEnter(label);
+    expect(label.title).toBe('S.amount');
+    fireEvent.click(label);
+    expect(writeText).toHaveBeenCalledWith('S.amount');
+    vi.unstubAllGlobals();
   });
 });

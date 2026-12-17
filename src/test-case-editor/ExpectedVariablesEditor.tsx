@@ -39,7 +39,7 @@ import {
   RatEditor,
 } from '../editors/ValueEditors';
 import { focusExpectedVariables, focusTargetId } from '../shared/focusTarget';
-import { Identifier } from '../editors/Identifier';
+import { ElipsisIdentifier } from '../editors/Identifier';
 
 type Props = {
   testing_scope: string;
@@ -440,7 +440,7 @@ function VariableRow({
       }}
     >
       <label className="item-label body-1" style={{ textTransform: 'none' }}>
-        <Identifier name={name} displayName={displayName} />
+        <ElipsisIdentifier name={name} displayName={displayName} />
       </label>
       <div className="expected-variable-row">
         <div

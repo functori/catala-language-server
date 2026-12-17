@@ -9,7 +9,7 @@ import type {
 } from '../generated/catala_types';
 import AssertionValueEditor from './AssertionValueEditor';
 import { getDefaultValue } from '../editors/ValueEditors';
-import { Identifier } from '../editors/Identifier';
+import { ElipsisIdentifier } from '../editors/Identifier';
 
 type Props = {
   testing_scope: string;
@@ -97,7 +97,7 @@ export default function TestOutputsEditor({
             <div key={outputName} className="test-output-row">
               <div className="test-output-label">
                 <label>
-                  <Identifier name={outputName} />
+                  <ElipsisIdentifier name={outputName} />
                 </label>
                 {labelExtra?.(outputName)}
                 {outputData?.value && !readOnly && (
