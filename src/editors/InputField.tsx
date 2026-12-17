@@ -6,7 +6,7 @@ import ValueEditor, {
   getDefaultValue,
 } from './ValueEditors';
 import { confirm } from '../messaging/confirm';
-import { Identifier, SplittedIdentifier } from './Identifier';
+import { ElipsisIdentifier, Identifier } from './Identifier';
 import { focusTargetId } from '../shared/focusTarget';
 
 type InputFieldProps = {
@@ -113,7 +113,13 @@ export function InputLabel({
   kind: string;
 }): ReactElement {
   const intl = useIntl();
-  if (!isContext) return <Identifier name={name} />;
+  const identifier =
+    kind === 'TArray' ? (
+      <Identifier name={name} />
+    ) : (
+      <ElipsisIdentifier name={name} />
+    );
+  if (!isContext) return identifier;
   return (
     <span className="context-var-label">
       <span
@@ -123,11 +129,7 @@ export function InputLabel({
       >
         C
       </span>
-      {kind === 'TArray' ? (
-        <SplittedIdentifier name={name} />
-      ) : (
-        <Identifier name={name} />
-      )}
+      {identifier}
     </span>
   );
 }
