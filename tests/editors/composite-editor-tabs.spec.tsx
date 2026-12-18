@@ -7,6 +7,7 @@ import {
   CompositeEditor,
   type EditorItem,
 } from '../../src/editors/CompositeEditor';
+import { InputLabel } from '../../src/editors/InputField';
 import ValueEditor from '../../src/editors/ValueEditors';
 import { renderEditor, arrayVal, intVal, rv, structVal } from './test-helpers';
 import enMessages from '../../src/locales/en.json';
@@ -45,6 +46,29 @@ function mkPersonValue(nChildren: number, nPets: number) {
 }
 
 describe('CompositeEditor tab labels', () => {
+  it('lets long names wrap at their underscores', () => {
+    const inputLabel = (
+      <InputLabel kind="TArray" name="other_loans" isContext={false} />
+    );
+    render(
+      <IntlProvider locale="en" messages={enMessages}>
+        <CompositeEditor
+          items={[
+            arrayItem('quantities_borrowed_today'),
+            { ...arrayItem('other_loans'), label: inputLabel },
+          ]}
+        />
+      </IntlProvider>
+    );
+    const names = [...document.querySelectorAll('.tab-name')];
+    expect(
+      names.map((n) => [n.textContent, n.querySelectorAll('wbr').length])
+    ).toEqual([
+      ['quantities_borrowed_today', 2],
+      ['other_loans', 1],
+    ]);
+  });
+
   it('shows count in tab label when count is set', () => {
     render(
       <IntlProvider locale="en" messages={enMessages}>

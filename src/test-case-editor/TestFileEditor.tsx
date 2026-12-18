@@ -195,8 +195,8 @@ export default function TestFileEditor({
       };
     } else {
       // No field carries that id: the request names a path no editor renders
-      // (nested fields currently reuse their parent's id). Logged rather than
-      // ignored, or the focus silently does nothing.
+      // (the items of a list have none). Logged rather than ignored, or the
+      // focus silently does nothing.
       console.warn(
         `No field to focus for ${focusTargetId(traceData, testing_scope)} (${traceData.kind} ${traceData.value})`
       );
