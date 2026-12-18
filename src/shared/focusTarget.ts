@@ -20,9 +20,9 @@ export function focusExpectedVariables(testing_scope: string): string {
 /**
  * Dotted rendering of a value path, in the spelling the rest of the editors
  * already use: struct fields and enum payloads are joined with `.`, as
- * `variablePath` does in `traceUtils` and `flattenStruct` in `tableArrayUtils`
+ * `withPaths` does in `traceUtils` and `flattenStruct` in `tableArrayUtils`
  * (`customer.name`), and an index is appended in brackets to the segment it
- * indexes, as `variableSegment` does (`people[0].name`).
+ * indexes, as `withPaths` does (`people[0].name`).
  *
  * A path starting with an index renders as `[0]…`, since there is nothing to
  * attach the brackets to; no caller builds such a path today.

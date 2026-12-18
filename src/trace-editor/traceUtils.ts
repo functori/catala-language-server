@@ -8,6 +8,7 @@ import type {
   ScopeDef,
   TestInputs,
   TestOutputs,
+  TraceData,
 } from '../generated/catala_types';
 import {
   readRuntimeValue,
@@ -51,17 +52,23 @@ export type TraceElement = {
   value?: TraceValue;
   trace?: TraceElement[];
   codeSpan?: CodeLocation;
+  path?: string;
 };
 
 export type TraceVariable =
-  | { kind: 'value'; name: string; value?: TraceValue; role?: ScopeVarRole }
+  | {
+      kind: 'value';
+      name: string;
+      path: string;
+      value?: TraceValue;
+      role?: ScopeVarRole;
+    }
   | {
       kind: 'step';
       name: string;
+      path: string;
       variables: TraceVariable[];
       value?: TraceValue;
-      index?: number;
-      source?: TraceElement;
     };
 
 export type TraceTest = {
@@ -453,6 +460,7 @@ function traceVariablesAux(
       (k.kind === 'scope_var' && k.input !== 'only_input') ||
       k.kind === 'local_var';
     const role = k.kind === 'scope_var' ? scopeVarRole(k) : undefined;
+    const path = te.path ?? '';
     if (
       (k.kind === 'scope_call' || varCond) &&
       te.trace !== undefined &&
@@ -463,6 +471,7 @@ function traceVariablesAux(
         acc.push({
           kind: 'value',
           name: k.name,
+          path,
           value: te.value,
           role,
         });
@@ -474,19 +483,25 @@ function traceVariablesAux(
           te.value.kind !== 'struct' &&
           te.value.kind !== 'array'
         ) {
-          acc.push({ kind: 'value', name: k.name, value: te.value, role });
+          acc.push({
+            kind: 'value',
+            name: k.name,
+            path,
+            value: te.value,
+            role,
+          });
         }
         acc.push({
           kind: 'step',
           name: k.name,
+          path,
           variables,
           value: te.value,
-          source: te,
         });
       }
     } else {
       if (varCond && typeof k.name === 'string') {
-        acc.push({ kind: 'value', name: k.name, value: te.value, role });
+        acc.push({ kind: 'value', name: k.name, path, value: te.value, role });
       }
       if (te.trace !== undefined) {
         traceVariablesAux(te.trace, acc);
@@ -496,26 +511,143 @@ function traceVariablesAux(
   return acc;
 }
 
-function indexDuplicateSteps(variables: TraceVariable[]): TraceVariable[] {
+function pathName(te: TraceElement): string | undefined {
+  const { kind, name, input } = te.element;
+  if (typeof name !== 'string') return undefined;
+  if (kind === 'scope_call' || kind === 'local_var') return name;
+  if (kind === 'scope_var' && input !== 'only_input') return name;
+  return undefined;
+}
+
+function pathChildren(trace: TraceElement[]): TraceElement[] {
+  return trace.flatMap((te) =>
+    pathName(te) !== undefined ? [te] : pathChildren(te.trace ?? [])
+  );
+}
+
+function collectPaths(
+  trace: TraceElement[],
+  prefix: string,
+  paths: Map<TraceElement, string>
+): void {
+  const children = pathChildren(trace);
   const counts = new Map<string, number>();
-  for (const v of variables) {
-    if (v.kind === 'step') counts.set(v.name, (counts.get(v.name) ?? 0) + 1);
+  for (const te of children) {
+    const name = pathName(te) as string;
+    counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   const seen = new Map<string, number>();
-  return variables.map((v) => {
-    if (v.kind !== 'step') return v;
-    const step = { ...v, variables: indexDuplicateSteps(v.variables) };
-    if ((counts.get(v.name) ?? 0) > 1) {
-      const i = (seen.get(v.name) ?? 0) + 1;
-      seen.set(v.name, i);
-      return { ...step, index: i };
+  for (const te of children) {
+    const name = pathName(te) as string;
+    let segment = name;
+    if ((counts.get(name) ?? 0) > 1) {
+      const index = (seen.get(name) ?? 0) + 1;
+      seen.set(name, index);
+      segment = `${name}[${index}]`;
     }
-    return step;
+    const path = prefix === '' ? segment : `${prefix}.${segment}`;
+    paths.set(te, path);
+    collectPaths(te.trace ?? [], path, paths);
+  }
+}
+
+function setPaths(
+  trace: TraceElement[],
+  paths: Map<TraceElement, string>
+): TraceElement[] {
+  return trace.map((te) => ({
+    ...te,
+    path: paths.get(te),
+    trace: te.trace === undefined ? undefined : setPaths(te.trace, paths),
+  }));
+}
+
+export function withPaths(trace: TraceElement[]): TraceElement[] {
+  const paths = new Map<TraceElement, string>();
+  collectPaths(trace, '', paths);
+  return setPaths(trace, paths);
+}
+
+function belowTestingScope(
+  trace: TraceElement[],
+  name: string
+): TraceElement[] {
+  const testingScope = trace.find(
+    (te) => te.element.kind === 'scope_call' && te.element.name === name
+  );
+  return testingScope?.trace ?? trace;
+}
+
+export function withTestPaths(
+  trace: TraceElement[],
+  testing_scope: string
+): TraceElement[] {
+  const index = trace.findIndex(
+    (te) =>
+      te.element.kind === 'scope_call' && te.element.name === testing_scope
+  );
+  if (index === -1) return withPaths(trace);
+  const call = trace[index];
+  return trace.with(index, { ...call, trace: withPaths(call.trace ?? []) });
+}
+
+export function testedScopeCall(
+  trace: TraceElement[],
+  name: string
+): TraceElement | undefined {
+  for (const te of trace) {
+    if (te.element.kind === 'scope_call' && te.element.name === name) {
+      return te;
+    }
+    const found = testedScopeCall(te.trace ?? [], name);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+function directScopeVars(trace: TraceElement[]): TraceElement[] {
+  return trace.flatMap((te) => {
+    const kind = te.element.kind;
+    if (kind === 'scope_var') return [te];
+    if (kind === 'scope_call' || kind === 'local_var') return [];
+    return directScopeVars(te.trace ?? []);
   });
 }
 
-function traceVariables(trace: TraceElement[]): TraceVariable[] {
-  return indexDuplicateSteps(mergeSteps(traceVariablesAux(trace)));
+export function editTargets(
+  call: TraceElement,
+  test: TraceTest
+): Map<TraceElement, TraceData> {
+  const targets = new Map<TraceElement, TraceData>();
+  const walk = (trace: TraceElement[]): void => {
+    for (const te of trace) {
+      const kind = te.element.kind;
+      if ((kind === 'scope_var' || kind === 'local_var') && te.path) {
+        targets.set(te, { kind: 'Internal', value: te.path });
+      }
+      walk(te.trace ?? []);
+    }
+  };
+  walk(call.trace ?? []);
+  for (const te of directScopeVars(call.trace ?? [])) {
+    const name = te.element.name;
+    if (typeof name !== 'string') continue;
+    if (test.test_inputs.has(name)) {
+      targets.set(te, { kind: 'Input', value: name });
+    } else if (test.test_outputs.has(name)) {
+      targets.set(te, { kind: 'Result', value: name });
+    }
+  }
+  return targets;
+}
+
+function scopeCallOutputs(
+  call: TraceElement | undefined
+): Record<string, TraceValue> {
+  if (call?.value === undefined) return {};
+  return call.value.kind === 'struct'
+    ? call.value.fields
+    : { output: call.value };
 }
 
 export function flattenSingleRules(trace: TraceElement[]): TraceElement[] {
@@ -547,21 +679,6 @@ export function flattenHiddenKinds(
         : flattenHiddenKinds(element.trace, shows);
     return shows(kind) ? [{ ...element, trace: children }] : (children ?? []);
   });
-}
-
-export function stepIndexMap(trace: TraceElement[]): Map<TraceElement, number> {
-  const map = new Map<TraceElement, number>();
-  const walk = (variables: TraceVariable[]): void => {
-    for (const v of variables) {
-      if (v.kind !== 'step') continue;
-      if (v.index !== undefined && v.source !== undefined) {
-        map.set(v.source, v.index);
-      }
-      walk(v.variables);
-    }
-  };
-  walk(traceVariables(trace));
-  return map;
 }
 
 export function fieldValue(e: Event): string {
@@ -885,65 +1002,18 @@ export function withCodeSpans(trace: TraceElement[]): TraceElement[] {
   }));
 }
 
-export const PANEL_HEIGHT_VAR = '--trace-panel-height';
-
-export function variableSegment(v: TraceVariable): string {
-  return v.kind === 'step' && v.index !== undefined
-    ? `${v.name}[${v.index}]`
-    : v.name;
-}
-
-export function variablePath(prefix: string, v: TraceVariable): string {
-  const segment = variableSegment(v);
-  return prefix ? `${prefix}.${segment}` : segment;
-}
-
-/** The variable at [path]: besides its value, it carries its own segment of
- *  the path as [name], with no need to split the path back. */
 export function findTraceVariable(
   path: string,
-  variables: TraceVariable[],
-  prefix = ''
+  variables: TraceVariable[]
 ): TraceVariable | undefined {
   for (const v of variables) {
-    const childPath = variablePath(prefix, v);
-    if (childPath === path) return v;
+    if (v.path === path) return v;
     if (v.kind === 'step') {
-      const found = findTraceVariable(path, v.variables, childPath);
+      const found = findTraceVariable(path, v.variables);
       if (found !== undefined) return found;
     }
   }
   return undefined;
-}
-
-function findScope(
-  scope: string,
-  variables: TraceVariable[]
-): Extract<TraceVariable, { kind: 'step' }> | undefined {
-  for (const v of variables) {
-    if (v.kind === 'step') {
-      if (v.name.split('.').includes(scope)) return v;
-      const sc = findScope(scope, v.variables);
-      if (sc !== undefined) return sc;
-    }
-  }
-}
-
-function skipTestingScope(
-  trace: TraceElement[],
-  testing_scope_name: string
-): TraceElement[] {
-  if (trace.length == 1) {
-    const testing_scope = trace[0];
-    if (
-      testing_scope.element.kind == 'scope_call' &&
-      testing_scope.element.name == testing_scope_name &&
-      testing_scope.trace !== undefined
-    ) {
-      return testing_scope.trace;
-    }
-  }
-  return trace;
 }
 
 export function traceVariablesForTest(
@@ -951,21 +1021,19 @@ export function traceVariablesForTest(
   testing_scope: string,
   scope: string
 ): [TraceVariable | null, Record<string, TraceValue>] {
-  let variable: TraceVariable | null = null;
-  let outputs: Record<string, TraceValue> = {};
-  if (trace !== undefined) {
-    const allVariables = traceVariables(skipTestingScope(trace, testing_scope));
-    const testedScope = findScope(scope, allVariables);
-    if (testedScope !== undefined) {
-      variable = testedScope;
-      if (testedScope.value?.kind === 'struct') {
-        outputs = testedScope.value.fields;
-      } else if (testedScope.value !== undefined) {
-        outputs = { output: testedScope.value };
-      }
-    }
-  }
-  return [variable, outputs];
+  const call = testedScopeCall(
+    withPaths(belowTestingScope(trace, testing_scope)),
+    scope
+  );
+  if (call === undefined) return [null, {}];
+  const variable: TraceVariable = {
+    kind: 'step',
+    name: scope,
+    path: call.path ?? scope,
+    variables: mergeSteps(traceVariablesAux(call.trace ?? [])),
+    value: call.value,
+  };
+  return [variable, scopeCallOutputs(call)];
 }
 
 function readTraceTestVariables(x: JsonValue): Map<string, TraceValue | null> {
@@ -1253,60 +1321,61 @@ export function describeKind(kind: TraceKind, intl: IntlShape): Described {
 
 export type Match = 'match' | 'mismatch' | undefined;
 
-export type Expected = {
-  variables: Map<string, TraceValue | null>;
-  output: Map<string, Match>;
-};
+export type Expected = Map<string, TraceValue | null>;
 
-/** [variables] keyed by their path below the tested scope, as [stepPath]
- *  builds them. The stored paths start with the tested scope's step, [root]
- *  (e.g. `a.A`: the subscope variable of the testing scope, then the tested
- *  scope): that step is cut off whole, since its name may hold dots. They keep
- *  this prefix in the test file, where the compiler follows them from the
- *  testing scope. Paths outside of [root] are dropped. */
-export function variablesBelowRoot<V>(
-  variables: Map<string, V>,
-  root: TraceVariable | null
-): Map<string, V> {
-  if (root === null) return new Map();
-  const rootPrefix = `${variablePath('', root)}.`;
-  const out = new Map<string, V>();
-  for (const [path, value] of variables) {
-    if (path.startsWith(rootPrefix)) {
-      out.set(path.slice(rootPrefix.length), value);
-    }
-  }
-  return out;
+export function expectedValue(
+  expected: Expected,
+  el: TraceElement
+): TraceValue | undefined {
+  return (el.element.kind === 'scope_var' || el.element.kind === 'local_var') &&
+    el.path !== undefined
+    ? (expected.get(el.path) ?? undefined)
+    : undefined;
 }
 
-export function nodeMatchState(
-  expected: Expected,
-  path: string,
-  value: TraceValue
-): Match {
-  const varExp = expected.variables.get(path);
-  if (varExp !== undefined && varExp !== null) {
-    return traceValueEqual(varExp, value) ? 'match' : 'mismatch';
-  }
-  return expected.output.get(path);
+export function elementMatchState(expected: Expected, el: TraceElement): Match {
+  const exp = expectedValue(expected, el);
+  if (exp === undefined || el.value === undefined) return undefined;
+  return traceValueEqual(exp, el.value) ? 'match' : 'mismatch';
+}
+
+export type ExpectationSummary = {
+  matches: number;
+  mismatches: number;
+  missing: string[];
+};
+
+export function expectationSummary(
+  trace: TraceElement[],
+  expected: Expected
+): ExpectationSummary {
+  const summary: ExpectationSummary = {
+    matches: 0,
+    mismatches: 0,
+    missing: [],
+  };
+  const found = new Set<string>();
+  const walk = (elements: TraceElement[]): void => {
+    for (const te of elements) {
+      if (te.path !== undefined) found.add(te.path);
+      const state = elementMatchState(expected, te);
+      if (state === 'match') summary.matches++;
+      if (state === 'mismatch') summary.mismatches++;
+      walk(te.trace ?? []);
+    }
+  };
+  walk(trace);
+  summary.missing = [...expected.keys()].filter((path) => !found.has(path));
+  return summary;
 }
 
 export function subtreeHasMismatch(
   el: TraceElement,
-  step: PathStep,
-  expected: Expected,
-  stepIndices: Map<TraceElement, number>
+  expected: Expected
 ): boolean {
-  if (
-    step.testedScope === undefined &&
-    (el.element.kind === 'scope_var' || el.element.kind === 'local_var') &&
-    el.value !== undefined &&
-    nodeMatchState(expected, step.prefix, el.value) === 'mismatch'
-  ) {
-    return true;
-  }
-  return (el.trace ?? []).some((c) =>
-    subtreeHasMismatch(c, stepPath(c, step, stepIndices), expected, stepIndices)
+  return (
+    elementMatchState(expected, el) === 'mismatch' ||
+    (el.trace ?? []).some((c) => subtreeHasMismatch(c, expected))
   );
 }
 
@@ -1369,73 +1438,15 @@ export function subtreeMatches(
   return children.some((c) => subtreeMatches(c, remaining_filters, intl, kind));
 }
 
-function indexedSegment(
-  el: TraceElement,
-  name: string,
-  stepIndices: Map<TraceElement, number>
-): string {
-  const index = stepIndices.get(el);
-  return index !== undefined ? `${name}[${index}]` : name;
-}
-
-export type PathStep = { prefix: string; testedScope?: string };
-
-export function stepPath(
-  el: TraceElement,
-  { prefix, testedScope }: PathStep,
-  stepIndices: Map<TraceElement, number>
-): PathStep {
-  const { kind, name } = el.element;
-  if (
-    (kind === 'scope_call' || kind === 'scope_var' || kind === 'local_var') &&
-    typeof name === 'string'
-  ) {
-    if (name === testedScope) {
-      return { prefix, testedScope: undefined };
-    }
-    if (testedScope === undefined) {
-      const segment = indexedSegment(el, name, stepIndices);
-      return { prefix: prefix ? `${prefix}.${segment}` : segment, testedScope };
-    }
-  }
-  return { prefix, testedScope };
-}
-
-function stepInto(
-  te: TraceElement,
-  prefix: string,
-  testedScope: string | undefined,
-  stepIndices: Map<TraceElement, number>
-): {
-  children: TraceElement[];
-  prefix: string;
-  testedScope: string | undefined;
-} {
-  const step = stepPath(te, { prefix, testedScope }, stepIndices);
-  return {
-    children: te.trace ?? [],
-    prefix: step.prefix,
-    testedScope: step.testedScope,
-  };
-}
-
 export function closestFilterMatch(
   roots: TraceElement[],
   filters: Filter[],
   intl: IntlShape,
-  kind: FilterKind,
-  stepIndices: Map<TraceElement, number>,
-  testedScope: string | undefined
-): {
-  roots: TraceElement[];
-  prefix: string;
-  testedScope: string | undefined;
-} {
+  kind: FilterKind
+): TraceElement[] {
   let level = roots;
-  let prefix = '';
-  let scope = testedScope;
   let active = filters;
-  let closest = { roots, prefix, testedScope: scope };
+  let closest = roots;
   for (;;) {
     const matching = level.filter((el) =>
       subtreeMatches(el, active, intl, kind)
@@ -1444,18 +1455,15 @@ export function closestFilterMatch(
       return closest;
     }
     const [only] = matching;
-    closest = { roots: [only], prefix, testedScope: scope };
+    closest = [only];
     const [remaining, excluded] = filterMatches(only, active, intl, kind);
     if (excluded || remaining.every((pin) => pin.option === 'exclude')) {
       return closest;
     }
-    const stepped = stepInto(only, prefix, scope, stepIndices);
-    if (stepped.children.length === 0) {
+    if ((only.trace ?? []).length === 0) {
       return closest;
     }
-    level = stepped.children;
+    level = only.trace ?? [];
     active = remaining;
-    prefix = stepped.prefix;
-    scope = stepped.testedScope;
   }
 }
