@@ -12,8 +12,9 @@ import {
 } from 'react';
 import type { JsonValue } from '../shared/util_client';
 import { getVsCodeApi } from '../shared/webviewApi';
-import type { TraceUpMessage } from './messages';
+import type { CodeToken, TraceUpMessage } from './messages';
 import {
+  CodeText,
   LocationSnippet,
   candidatePaths,
   inlineCode,
@@ -315,7 +316,7 @@ export default function TraceNode({
   // row, longer code behind the code pill.
   const snippet = useSnippet(snippetPos, withRuleHeader);
   const shortCode =
-    snippet && isCondition(te.element) ? inlineCode(snippet.text) : undefined;
+    snippet && isCondition(te.element) ? inlineCode(snippet) : undefined;
   // Not shown while the code is fetched: it may turn out short.
   const codePill =
     snippetPos !== undefined &&
@@ -788,7 +789,7 @@ function CodeView({
   pos,
   filters,
 }: {
-  code: string;
+  code: { text: string; tokens: CodeToken[] };
   pos: CodeLocation;
   filters: Filter[];
 }): ReactElement {
@@ -813,7 +814,7 @@ function CodeView({
       )}
       onClick={onClick}
     >
-      <HighlightText filters={filters} text={code} />
+      <CodeText text={code.text} tokens={code.tokens} filters={filters} />
     </code>
   );
 }

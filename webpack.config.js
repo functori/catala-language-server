@@ -2,19 +2,24 @@ const fs = require('fs');
 const path = require('path');
 const { Compilation, sources } = require('webpack');
 
-class EmitCodiconsCss {
+class EmitAsset {
+  constructor(name, module) {
+    this.name = name;
+    this.module = module;
+  }
+
   apply(compiler) {
-    compiler.hooks.thisCompilation.tap('EmitCodiconsCss', (compilation) => {
+    compiler.hooks.thisCompilation.tap('EmitAsset', (compilation) => {
       compilation.hooks.processAssets.tap(
         {
-          name: 'EmitCodiconsCss',
+          name: 'EmitAsset',
           stage: Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL,
         },
         () => {
-          const file = require.resolve('@vscode/codicons/dist/codicon.css');
+          const file = require.resolve(this.module);
           compilation.fileDependencies.add(file);
           compilation.emitAsset(
-            'codicon.css',
+            this.name,
             new sources.RawSource(fs.readFileSync(file))
           );
         }
@@ -70,7 +75,10 @@ const extensionConfig = {
   externals: {
     vscode: 'commonjs vscode',
   },
-  plugins: [new EmitCodiconsCss()],
+  plugins: [
+    new EmitAsset('codicon.css', '@vscode/codicons/dist/codicon.css'),
+    new EmitAsset('onig.wasm', 'vscode-oniguruma/release/onig.wasm'),
+  ],
 };
 
 const uiConfig = {
